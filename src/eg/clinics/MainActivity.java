@@ -337,6 +337,7 @@ public class MainActivity extends Activity {
         String note = h.optString("note", "");
         if (note.length() > 0) ((LinearLayout) head).addView(tv(note, 12, 0xFF6B7B7B, false));
         if (h.optBoolean("inc", false)) ((LinearLayout) head).addView(tv("بيانات الأيام ناقصة - محتاجة صورة أوضح للجدول", 12, 0xFFB26A00, true));
+        if ("user".equals(h.optString("src", ""))) ((LinearLayout) head).addView(tv("البيانات مؤكدة من المستخدم، مش من الصورة", 12, 0xFF1B7F3B, true));
         final JSONArray pages = h.optJSONArray("p");
         if (pages != null && pages.length() > 0) {
             StringBuilder sb = new StringBuilder("صورة الجدول الأصلي: ");
@@ -363,33 +364,52 @@ public class MainActivity extends Activity {
 
         JSONArray cs = h.optJSONArray("c");
         if (cs == null) return;
+        int noDays = 0;
         for (int j = 0; j < cs.length(); j++) {
             JSONArray c = cs.optJSONArray(j);
             if (c == null) continue;
-            View row = card();
-            LinearLayout inner = (LinearLayout) row;
-            inner.addView(tv(c.optString(0), 15, INK, true));
-            String cn = c.optString(2, "");
-            if (cn.length() > 0) inner.addView(tv(cn, 11, 0xFF8A9A9A, false));
-            LinearLayout chips = new LinearLayout(this);
-            chips.setOrientation(LinearLayout.HORIZONTAL);
-            chips.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-            JSONArray d = c.optJSONArray(1);
-            for (int k = 0; k < days.length(); k++) {
-                boolean on = hasDay(d, k);
-                TextView chip = tv(dayShort[k], 12, on ? Color.WHITE : 0xFF9AA5A5, true);
-                chip.setGravity(Gravity.CENTER);
-                GradientDrawable cg = new GradientDrawable();
-                cg.setColor(on ? TEAL : 0xFFECEFEF);
-                cg.setCornerRadius(dp(6));
-                chip.setBackground(cg);
-                LinearLayout.LayoutParams cp = lp(0, dp(26), 1);
-                cp.setMargins(dp(2), dp(8), dp(2), 0);
-                chips.addView(chip, cp);
-            }
-            inner.addView(chips, lp(-1, -2));
-            addCard(row, 6);
+            JSONArray dd = c.optJSONArray(1);
+            if (dd != null && dd.length() > 0) clinicRow(c);
+            else noDays++;
         }
+        if (noDays > 0) {
+            View hd = card();
+            ((LinearLayout) hd).addView(tv("بدون مواعيد (" + noDays + ")", 13, 0xFFB26A00, true));
+            ((LinearLayout) hd).addView(tv("عيادات مذكورة في الجدول من غير أيام محددة، فمسيبة من غير أيام.", 11, 0xFF8A9A9A, false));
+            addCard(hd, 10);
+            for (int j = 0; j < cs.length(); j++) {
+                JSONArray c = cs.optJSONArray(j);
+                if (c == null) continue;
+                JSONArray dd = c.optJSONArray(1);
+                if (dd == null || dd.length() == 0) clinicRow(c);
+            }
+        }
+    }
+
+    void clinicRow(JSONArray c) {
+        View row = card();
+        LinearLayout inner = (LinearLayout) row;
+        inner.addView(tv(c.optString(0), 15, INK, true));
+        String cn = c.optString(2, "");
+        if (cn.length() > 0) inner.addView(tv(cn, 11, 0xFF8A9A9A, false));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        JSONArray d = c.optJSONArray(1);
+        for (int k = 0; k < days.length(); k++) {
+            boolean on = hasDay(d, k);
+            TextView chip = tv(dayShort[k], 12, on ? Color.WHITE : 0xFF9AA5A5, true);
+            chip.setGravity(Gravity.CENTER);
+            GradientDrawable cg = new GradientDrawable();
+            cg.setColor(on ? TEAL : 0xFFECEFEF);
+            cg.setCornerRadius(dp(6));
+            chip.setBackground(cg);
+            LinearLayout.LayoutParams cp = lp(0, dp(26), 1);
+            cp.setMargins(dp(2), dp(8), dp(2), 0);
+            chips.addView(chip, cp);
+        }
+        inner.addView(chips, lp(-1, -2));
+        addCard(row, 6);
     }
 
     void showImage(int page) {
