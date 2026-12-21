@@ -398,14 +398,16 @@ public class MainActivity extends Activity {
         JSONArray d = c.optJSONArray(1);
         for (int k = 0; k < days.length(); k++) {
             boolean on = hasDay(d, k);
-            TextView chip = tv(dayShort[k], 12, on ? Color.WHITE : 0xFF9AA5A5, true);
+            TextView chip = tv(days.optString(k, ""), 8, on ? Color.WHITE : 0xFF9AA5A5, true);
+            chip.setSingleLine(true);
+            chip.setIncludeFontPadding(false);
             chip.setGravity(Gravity.CENTER);
             GradientDrawable cg = new GradientDrawable();
             cg.setColor(on ? TEAL : 0xFFECEFEF);
             cg.setCornerRadius(dp(6));
             chip.setBackground(cg);
             LinearLayout.LayoutParams cp = lp(0, dp(26), 1);
-            cp.setMargins(dp(2), dp(8), dp(2), 0);
+            cp.setMargins(dp(1), dp(8), dp(1), 0);
             chips.addView(chip, cp);
         }
         inner.addView(chips, lp(-1, -2));
