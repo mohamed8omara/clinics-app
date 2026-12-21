@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Handler;
@@ -50,7 +51,7 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     static int TEAL, TEAL_L, GREY, INK, GREEN, BORDER;
-    static int BG, CARD, TEXT2, TEXT3, CHIP_OFF, BADGE_BG, BADGE_TX, CELL_ON;
+    static int BG, CARD, TEXT2, TEXT3, CHIP_OFF, BADGE_BG, BADGE_TX, CELL_ON, CHIP_ON_TX, HEADER_FROM, HEADER_TO, STRIPE;
     boolean dark;
     String themeMode = "system";
     static String latestTag = null, latestApkUrl = null, latestNotes = null;
@@ -65,6 +66,7 @@ public class MainActivity extends Activity {
     LinearLayout content;
     EditText search;
     TextView tabList, tabToday, tabTable;
+    View ind1, ind2, ind3;
     int tableSel = 0;
     int mode = 0; // 0 list, 1 today
     String openHospital = null;
@@ -73,17 +75,20 @@ public class MainActivity extends Activity {
 
     static int[] palette(boolean dk) {
         if (dk) {
-            return new int[]{0xFF0F1115, 0xFF171A21, 0xFF262B36, 0xFFF2F4F8, 0xFFB6BCC9, 0xFF7D8494,
-                    0xFF3B82F6, 0xFF1B2233, 0xFF10B981, 0xFF232833, 0xFF10331F, 0xFF34D399, 0xFF10261C};
+            return new int[]{0xFF1F2937, 0xFF273244, 0xFF34425A, 0xFFF3F4F6, 0xFFB9C1CF, 0xFF8B95A7,
+                    0xFFA3E635, 0xFF33415C, 0xFFA3E635, 0xFF33415C, 0xFF2C3A26, 0xFFA3E635, 0xFF2A3A22,
+                    0xFF1F2937, 0xFF1B2A16, 0xFF4D7C0F, 0xFFA3E635};
         }
-        return new int[]{0xFFF6F7F9, 0xFFFFFFFF, 0xFFE2E4EA, 0xFF1A1A2E, 0xFF4A4A5A, 0xFF8A8A9A,
-                0xFF2563EB, 0xFFEEF2FF, 0xFF10B981, 0xFFF0F1F5, 0xFFDCFCE7, 0xFF15803D, 0xFFECFDF5};
+        return new int[]{0xFFF4F6F8, 0xFFFFFFFF, 0xFFE3E7EC, 0xFF1F2937, 0xFF4B5563, 0xFF8B95A7,
+                0xFF4D7C0F, 0xFFEDF2E4, 0xFF4D7C0F, 0xFFEEF1F4, 0xFFE3EDD3, 0xFF3F6212, 0xFFF1F6E8,
+                0xFFFFFFFF, 0xFF3F6212, 0xFF4D7C0F, 0xFF4D7C0F};
     }
 
     void applyTheme() {
         int[] p = palette(dark);
         BG = p[0]; CARD = p[1]; BORDER = p[2]; INK = p[3]; TEXT2 = p[4]; TEXT3 = p[5];
         TEAL = p[6]; TEAL_L = p[7]; GREEN = p[8]; CHIP_OFF = p[9]; BADGE_BG = p[10]; BADGE_TX = p[11]; CELL_ON = p[12];
+        CHIP_ON_TX = p[13]; HEADER_FROM = p[14]; HEADER_TO = p[15]; STRIPE = p[16];
         GREY = BORDER;
     }
 
@@ -116,46 +121,53 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(BG);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
+        LinearLayout hdrWrap = new LinearLayout(this);
+        hdrWrap.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable hg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{HEADER_FROM, HEADER_TO});
+        hdrWrap.setBackground(hg);
         LinearLayout hdr = new LinearLayout(this);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.setPadding(dp(8), dp(12), dp(8), 0);
-        hdr.addView(new View(this), lp(dp(52), dp(44)));
+        hdr.setPadding(dp(10), dp(18), dp(10), 0);
+        hdr.addView(new View(this), lp(dp(52), dp(46)));
         TextView title = new TextView(this);
         title.setText("عيادات المستشفيات");
-        title.setTextColor(INK);
-        title.setTextSize(22);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(24);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         hdr.addView(title, lp(0, -2, 1));
-        TextView gear = tv("\u2699", 22, TEXT2, false);
+        TextView gear = tv("\u2699", 22, 0xFFE5E7EB, false);
         gear.setGravity(Gravity.CENTER);
-        hdr.addView(gear, lp(dp(52), dp(44)));
+        hdr.addView(gear, lp(dp(52), dp(46)));
         gear.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { mode = 3; openHospital = null; rerender(); }
         });
-        root.addView(hdr, lp(-1, -2));
+        hdrWrap.addView(hdr, lp(-1, -2));
 
         TextView sub = new TextView(this);
         sub.setText("جداول عيادات المستشفيات العسكرية");
-        sub.setTextColor(TEXT2);
-        sub.setTextSize(14);
+        sub.setTextColor(0xFFD7E4C4);
+        sub.setTextSize(13);
         sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, dp(4), 0, dp(16));
-        root.addView(sub, lp(-1, -2));
+        sub.setPadding(0, dp(2), 0, dp(18));
+        hdrWrap.addView(sub, lp(-1, -2));
+        root.addView(hdrWrap, lp(-1, -2));
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        tabs.setBackgroundColor(CHIP_OFF);
-        tabs.setPadding(dp(6), dp(6), dp(6), dp(6));
+        tabs.setBackgroundColor(CARD);
         tabList = tab("المستشفيات");
         tabToday = tab("عيادات اليوم");
         tabTable = tab("الجدول");
-        tabs.addView(tabList, lp(0, dp(40), 1));
-        tabs.addView(tabToday, lp(0, dp(40), 1));
-        tabs.addView(tabTable, lp(0, dp(40), 1));
+        ind1 = new View(this);
+        ind2 = new View(this);
+        ind3 = new View(this);
+        tabs.addView(tabCol(tabList, ind1), lp(0, dp(50), 1));
+        tabs.addView(tabCol(tabToday, ind2), lp(0, dp(50), 1));
+        tabs.addView(tabCol(tabTable, ind3), lp(0, dp(50), 1));
         root.addView(tabs, lp(-1, -2));
 
         search = new EditText(this);
@@ -216,26 +228,31 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    void tabStyle(TextView t, boolean active) {
+    View tabCol(TextView t, View ind) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(t, lp(-1, 0, 1));
+        col.addView(ind, lp(-1, dp(3)));
+        return col;
+    }
+
+    void tabStyle(TextView t, View ind, boolean active) {
         t.setTextColor(active ? TEAL : TEXT3);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(active ? CARD : 0x00000000);
-        g.setCornerRadius(dp(10));
-        t.setBackground(g);
-        t.setElevation(active ? dp(2) : 0);
+        t.setTypeface(null, Typeface.BOLD);
+        ind.setBackgroundColor(active ? GREEN : 0x00000000);
     }
 
     TextView badge(String s) {
         TextView b = new TextView(this);
         b.setText(s);
-        b.setTextSize(10);
+        b.setTextSize(11);
         b.setTypeface(null, Typeface.BOLD);
         b.setTextColor(BADGE_TX);
         GradientDrawable g = new GradientDrawable();
         g.setColor(BADGE_BG);
-        g.setCornerRadius(dp(20));
+        g.setCornerRadius(dp(50));
         b.setBackground(g);
-        b.setPadding(dp(9), dp(3), dp(9), dp(3));
+        b.setPadding(dp(13), dp(5), dp(13), dp(5));
         return b;
     }
 
@@ -243,11 +260,8 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(CARD);
-        g.setCornerRadius(dp(16));
-        g.setStroke(dp(1), BORDER);
-        c.setBackground(g);
-        c.setElevation(dp(2));
+        c.setBackground(new CardDrawable(dp(18), CARD, BORDER, STRIPE, dp(4)));
+        c.setElevation(dp(4));
         c.setPadding(dp(18), dp(16), dp(18), dp(16));
         return c;
     }
@@ -287,9 +301,9 @@ public class MainActivity extends Activity {
     // ---------- rendering ----------
     void rerender() {
         String q = search == null ? "" : search.getText().toString().trim();
-        tabStyle(tabList, mode == 0);
-        tabStyle(tabToday, mode == 1);
-        tabStyle(tabTable, mode == 2);
+        tabStyle(tabList, ind1, mode == 0);
+        tabStyle(tabToday, ind2, mode == 1);
+        tabStyle(tabTable, ind3, mode == 2);
         content.removeAllViews();
         if (openHospital != null) { renderHospital(openHospital); return; }
         if (mode == 1) { renderToday(); return; }
@@ -500,7 +514,7 @@ public class MainActivity extends Activity {
         JSONArray d = c.optJSONArray(1);
         for (int k = 0; k < days.length(); k++) {
             boolean on = hasDay(d, k);
-            TextView chip = tv(days.optString(k, ""), 9, on ? Color.WHITE : TEXT3, true);
+            TextView chip = tv(days.optString(k, ""), 9, on ? CHIP_ON_TX : TEXT3, true);
             chip.setSingleLine(true);
             chip.setIncludeFontPadding(false);
             chip.setGravity(Gravity.CENTER);
@@ -1022,6 +1036,34 @@ public class MainActivity extends Activity {
         addCard(lc, 8);
 
         contactCard();
+    }
+
+    static class CardDrawable extends android.graphics.drawable.Drawable {
+        float r, stripeW;
+        int fill, border, stripe;
+        CardDrawable(float radius, int fill, int border, int stripe, float stripeW) {
+            this.r = radius; this.fill = fill; this.border = border; this.stripe = stripe; this.stripeW = stripeW;
+        }
+        public void draw(Canvas cv) {
+            Rect b = getBounds();
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(fill);
+            cv.drawRoundRect(new RectF(b), r, r, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2);
+            p.setColor(border);
+            cv.drawRoundRect(new RectF(b.left + 1, b.top + 1, b.right - 1, b.bottom - 1), r, r, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(stripe);
+            float top = b.top + r * 0.45f;
+            float bot = b.bottom - r * 0.45f;
+            if (bot > top) {
+                cv.drawRoundRect(new RectF(b.left + 1, top, b.left + 1 + stripeW, bot), stripeW / 2f, stripeW / 2f, p);
+            }
+        }
+        public void setAlpha(int a) { }
+        public void setColorFilter(android.graphics.ColorFilter cf) { }
+        public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     class RingView extends View {
