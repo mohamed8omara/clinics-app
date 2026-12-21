@@ -398,7 +398,7 @@ public class MainActivity extends Activity {
         JSONArray d = c.optJSONArray(1);
         for (int k = 0; k < days.length(); k++) {
             boolean on = hasDay(d, k);
-            TextView chip = tv(days.optString(k, ""), 8, on ? Color.WHITE : 0xFF9AA5A5, true);
+            TextView chip = tv(days.optString(k, ""), 9, on ? Color.WHITE : 0xFF9AA5A5, true);
             chip.setSingleLine(true);
             chip.setIncludeFontPadding(false);
             chip.setGravity(Gravity.CENTER);
