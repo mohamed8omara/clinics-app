@@ -147,12 +147,15 @@ public class MainActivity extends Activity {
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        tabs.setBackgroundColor(CHIP_OFF);
+        tabs.setPadding(dp(6), dp(6), dp(6), dp(6));
         tabList = tab("المستشفيات");
         tabToday = tab("عيادات اليوم");
         tabTable = tab("الجدول");
-        tabs.addView(tabList, lp(0, dp(44), 1));
-        tabs.addView(tabToday, lp(0, dp(44), 1));
-        tabs.addView(tabTable, lp(0, dp(44), 1));
+        tabs.addView(tabList, lp(0, dp(40), 1));
+        tabs.addView(tabToday, lp(0, dp(40), 1));
+        tabs.addView(tabTable, lp(0, dp(40), 1));
         root.addView(tabs, lp(-1, -2));
 
         search = new EditText(this);
@@ -213,15 +216,39 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    void tabStyle(TextView t, boolean active) {
+        t.setTextColor(active ? TEAL : TEXT3);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(active ? CARD : 0x00000000);
+        g.setCornerRadius(dp(10));
+        t.setBackground(g);
+        t.setElevation(active ? dp(2) : 0);
+    }
+
+    TextView badge(String s) {
+        TextView b = new TextView(this);
+        b.setText(s);
+        b.setTextSize(10);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setTextColor(BADGE_TX);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(BADGE_BG);
+        g.setCornerRadius(dp(20));
+        b.setBackground(g);
+        b.setPadding(dp(9), dp(3), dp(9), dp(3));
+        return b;
+    }
+
     View card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable();
         g.setColor(CARD);
-        g.setCornerRadius(dp(12));
+        g.setCornerRadius(dp(16));
         g.setStroke(dp(1), BORDER);
         c.setBackground(g);
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setElevation(dp(2));
+        c.setPadding(dp(18), dp(16), dp(18), dp(16));
         return c;
     }
 
@@ -236,7 +263,7 @@ public class MainActivity extends Activity {
 
     void addCard(View v, int top) {
         LinearLayout.LayoutParams p = lp(-1, -2);
-        p.setMargins(0, dp(top), 0, 0);
+        p.setMargins(0, dp(top + 4), 0, 0);
         content.addView(v, p);
     }
 
@@ -260,20 +287,9 @@ public class MainActivity extends Activity {
     // ---------- rendering ----------
     void rerender() {
         String q = search == null ? "" : search.getText().toString().trim();
-        tabList.setTextColor(mode == 0 ? TEAL : TEXT3);
-        tabToday.setTextColor(mode == 1 ? TEAL : TEXT3);
-        tabList.setBackgroundColor(mode == 0 ? TEAL_L : Color.WHITE);
-        tabToday.setBackgroundColor(mode == 1 ? TEAL_L : Color.WHITE);
-        tabTable.setTextColor(mode == 2 ? TEAL : TEXT3);
-        tabTable.setBackgroundColor(mode == 2 ? TEAL_L : Color.WHITE);
-        if (mode == 3) {
-            tabList.setTextColor(TEXT3);
-            tabToday.setTextColor(TEXT3);
-            tabTable.setTextColor(TEXT3);
-            tabList.setBackgroundColor(CARD);
-            tabToday.setBackgroundColor(CARD);
-            tabTable.setBackgroundColor(CARD);
-        }
+        tabStyle(tabList, mode == 0);
+        tabStyle(tabToday, mode == 1);
+        tabStyle(tabTable, mode == 2);
         content.removeAllViews();
         if (openHospital != null) { renderHospital(openHospital); return; }
         if (mode == 1) { renderToday(); return; }
@@ -328,6 +344,11 @@ public class MainActivity extends Activity {
             String meta = (cs == null ? 0 : cs.length()) + " عيادة";
             TextView m = tv(meta, 12, TEXT2, false);
             ((LinearLayout) card).addView(m, lp(-1, -2));
+            if ("user".equals(h.optString("src", ""))) {
+                LinearLayout.LayoutParams bpr = new LinearLayout.LayoutParams(-2, -2);
+                bpr.setMargins(0, dp(8), 0, 0);
+                ((LinearLayout) card).addView(badge("مؤكدة من المستخدم"), bpr);
+            }
             if (!q.isEmpty()) {
                 StringBuilder sb = new StringBuilder();
                 for (int k = 0; k < hits.size() && k < 8; k++) {
@@ -414,7 +435,11 @@ public class MainActivity extends Activity {
         String note = h.optString("note", "");
         if (note.length() > 0) ((LinearLayout) head).addView(tv(note, 12, TEXT2, false));
         if (h.optBoolean("inc", false)) ((LinearLayout) head).addView(tv("بيانات الأيام ناقصة - محتاجة صورة أوضح للجدول", 12, 0xFFB45309, true));
-        if ("user".equals(h.optString("src", ""))) ((LinearLayout) head).addView(tv("البيانات مؤكدة من المستخدم، مش من الصورة", 12, BADGE_TX, true));
+        if ("user".equals(h.optString("src", ""))) {
+            LinearLayout.LayoutParams bpr2 = new LinearLayout.LayoutParams(-2, -2);
+            bpr2.setMargins(0, dp(10), 0, 0);
+            ((LinearLayout) head).addView(badge("البيانات مؤكدة من المستخدم، مش من الصورة"), bpr2);
+        }
         final JSONArray pages = h.optJSONArray("p");
         if (pages != null && pages.length() > 0) {
             StringBuilder sb = new StringBuilder("صورة الجدول الأصلي: ");
@@ -481,9 +506,9 @@ public class MainActivity extends Activity {
             chip.setGravity(Gravity.CENTER);
             GradientDrawable cg = new GradientDrawable();
             cg.setColor(on ? GREEN : CHIP_OFF);
-            cg.setCornerRadius(dp(8));
+            cg.setCornerRadius(dp(20));
             chip.setBackground(cg);
-            LinearLayout.LayoutParams cp = lp(0, dp(26), 1);
+            LinearLayout.LayoutParams cp = lp(0, dp(28), 1);
             cp.setMargins(dp(1), dp(8), dp(1), 0);
             chips.addView(chip, cp);
         }
