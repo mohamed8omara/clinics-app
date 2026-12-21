@@ -369,8 +369,78 @@ public class MainActivity extends Activity {
 
     static boolean hasDay(JSONArray arr, int idx) {
         if (arr == null) return false;
-        for (int i = 0; i < arr.length(); i++) if (arr.optInt(i, -1) == idx) return true;
+        for (int i = 0; i < arr.length(); i++) {
+            Object o = arr.opt(i);
+            if (o instanceof JSONArray) {
+                if (((JSONArray) o).optInt(0, -1) == idx) return true;
+            } else if (arr.optInt(i, -1) == idx) return true;
+        }
         return false;
+    }
+
+    static JSONArray dayEntry(JSONArray arr, int idx) {
+        if (arr == null) return null;
+        for (int i = 0; i < arr.length(); i++) {
+            Object o = arr.opt(i);
+            if (o instanceof JSONArray) {
+                if (((JSONArray) o).optInt(0, -1) == idx) return (JSONArray) o;
+            } else if (arr.optInt(i, -1) == idx) {
+                JSONArray e = new JSONArray();
+                e.put(idx);
+                return e;
+            }
+        }
+        return null;
+    }
+
+    static String doctorsOf(JSONArray c) {
+        JSONArray d = c == null ? null : c.optJSONArray(1);
+        if (d == null) return "";
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<String>();
+        for (int i = 0; i < d.length(); i++) {
+            Object o = d.opt(i);
+            if (!(o instanceof JSONArray)) continue;
+            String doc = ((JSONArray) o).optString(1, "");
+            if (doc.length() == 0) continue;
+            String[] parts = doc.split("\\+");
+            for (int k = 0; k < parts.length; k++) {
+                String one = parts[k].trim();
+                if (one.length() > 0) set.add(one);
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String one : set) {
+            if (sb.length() > 0) sb.append(" + ");
+            sb.append(one);
+        }
+        return sb.toString();
+    }
+
+    static String doctorsOn(JSONArray c, int dayIdx) {
+        JSONArray e = dayEntry(c == null ? null : c.optJSONArray(1), dayIdx);
+        return e == null ? "" : e.optString(1, "");
+    }
+
+    void showDayInfo(String clinic, int dayIdx, JSONArray entry) {
+        String dn = (days != null && dayIdx >= 0 && dayIdx < days.length()) ? days.optString(dayIdx, "") : "";
+        StringBuilder m = new StringBuilder();
+        m.append(dn.length() > 0 ? dn : "اليوم " + (dayIdx + 1));
+        String doc = entry == null ? "" : entry.optString(1, "");
+        String time = entry == null ? "" : entry.optString(2, "");
+        String cmt = entry == null ? "" : entry.optString(3, "");
+        m.append("\n");
+        if (doc.length() > 0) {
+            String[] parts = doc.split("\\+");
+            for (int i = 0; i < parts.length; i++) {
+                String one = parts[i].trim();
+                if (one.length() > 0) m.append("\n").append(one);
+            }
+        } else {
+            m.append("\n").append("الطبيب مش مسجل في الجدول — راجع صورة الجدول الأصلي.");
+        }
+        if (time.length() > 0) m.append("\n\n").append("الوقت: ").append(time);
+        if (cmt.length() > 0) m.append("\n").append(cmt);
+        m3Dialog(clinic, m.toString(), "تمام", null, null, null);
     }
 
     // ---------- rendering ----------
@@ -435,7 +505,7 @@ public class MainActivity extends Activity {
                 for (int j = 0; j < cs.length(); j++) {
                     JSONArray c = cs.optJSONArray(j);
                     if (c == null) continue;
-                    if (nameHit || norm(c.optString(0)).contains(nq)) hits.add(j);
+                    if (nameHit || norm(c.optString(0)).contains(nq) || norm(doctorsOf(c)).contains(nq)) hits.add(j);
                 }
             }
             if (hits.isEmpty()) continue;
@@ -725,6 +795,17 @@ public class MainActivity extends Activity {
             cg.setColor(on ? GREEN : CHIP_OFF);
             cg.setCornerRadius(dp(20));
             chip.setBackground(cg);
+            if (on) {
+                final String cn0 = c.optString(0);
+                final JSONArray dayArr0 = c.optJSONArray(1);
+                final int dk = k;
+                chip.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        if (!tapOk()) return;
+                        showDayInfo(cn0, dk, dayEntry(dayArr0, dk));
+                    }
+                });
+            }
             LinearLayout.LayoutParams cp = lp(0, dp(28), 1);
             cp.setMargins(dp(1), dp(8), dp(1), 0);
             chips.addView(chip, cp);
@@ -1250,6 +1331,8 @@ public class MainActivity extends Activity {
     }
 
     static final String[][] CHANGELOG = {
+        {"2.0.1", "مستشفى كفر الشيخ العسكري (19 عيادة بجدول سبتمبر ٢٠٢٦)، وكل يوم بقى معاه اسم الطبيب والوقت، والضغط على أي يوم بيفتح تفاصيله، والبحث بقى بيشمل أسماء الأطباء."},
+        {"2.0.0", "قسم الأرقام بقى «أرقام التواصل والحجز» — أغلب أرقام دليل وزارة الدفاع سنترالات تواصل مش خطوط حجز مباشرة."},
         {"1.9.9", "أرقام حجز العيادات لكل منشأة مع زرار اتصال (بيفتح الـdialer)، ومصدر كل رقم: متحقق أو «غير مؤكد» أو «من جدول المستشفى»، والمنشآت اللي مفيش لها رقم مكتوب عليها «الرقم غير متاح»."},
         {"1.9.8", "تنضيف أخطاء: حفظ الحالة عند لف الشاشة، بحث عربي متسامح (أ/ا، ة/ه، ى/ي، التشكيل)، منع الضغط المزدوج، رسائل خطأ واضحة بدل الفشل الصامت، وإصلاح تباين زرار صورة الجدول في الوضع الغامق."},
         {"1.9.7", "تصميم Material 3: ديالوجات موحّدة بشكل M3 بدل ستايل أندرويد القديم، كروت وأزرار وتبويبات وشريط بحث على نظام M3، ورقم الإصدار في الإعدادات بقى ديناميك من التطبيق."},
