@@ -585,13 +585,20 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(14);
         t.setTypeface(null, Typeface.BOLD);
-        t.setTextColor(Color.WHITE);
+        t.setTextColor(CHIP_ON_TX);
         t.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
         g.setColor(TEAL);
         g.setCornerRadius(dp(8));
         t.setBackground(g);
         return t;
+    }
+
+    void addPill(LinearLayout row, TextView b) {
+        b.setTextSize(13);
+        LinearLayout.LayoutParams p = lp(0, dp(42), 1);
+        p.setMargins(dp(4), 0, dp(4), 0);
+        row.addView(b, p);
     }
 
     LinearLayout tableRow(JSONArray c, boolean header) {
@@ -670,21 +677,22 @@ public class MainActivity extends Activity {
         sl.addView(sp, spp);
         addCard(sel, 8);
 
+        View btnCard = card();
+        LinearLayout bl = (LinearLayout) btnCard;
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         btns.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         TextView sh = pill("مشاركة");
         TextView pr = pill("طباعة");
-        btns.addView(sh, lp(0, dp(44), 1));
-        LinearLayout.LayoutParams p2 = lp(0, dp(44), 1);
-        p2.setMargins(dp(8), 0, 0, 0);
-        btns.addView(pr, p2);
-        addCard(btns, 8);
+        TextView im = pill("الصورة");
+        addPill(btns, sh);
+        addPill(btns, pr);
+        addPill(btns, im);
+        bl.addView(btns, lp(-1, -2));
+        addCard(btnCard, 8);
         sh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { shareTable(); } });
         pr.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { printTable(); } });
-        TextView imgBtn = pill("صورة الجدول الأصلي");
-        addCard(imgBtn, 8);
-        imgBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+        im.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             JSONObject hh = hospitals.optJSONObject(tableSel);
             JSONArray pg = hh == null ? null : hh.optJSONArray("p");
             if (pg != null && pg.length() > 0) showImage(pg.optInt(0));
@@ -962,7 +970,7 @@ public class MainActivity extends Activity {
             o.setTextSize(13);
             o.setTypeface(null, Typeface.BOLD);
             o.setGravity(Gravity.CENTER);
-            o.setTextColor(sel ? Color.WHITE : TEXT3);
+            o.setTextColor(sel ? CHIP_ON_TX : TEXT3);
             GradientDrawable og = new GradientDrawable();
             og.setColor(sel ? TEAL : CHIP_OFF);
             og.setCornerRadius(dp(8));
