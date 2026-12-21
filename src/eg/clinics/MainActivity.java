@@ -2,6 +2,14 @@ package eg.clinics;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.Context;
 import android.content.Intent;
 import android.print.PrintAttributes;
@@ -41,12 +49,14 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    static final int TEAL = 0xFF2563EB;
-    static final int TEAL_L = 0xFFEEF2FF;
-    static final int GREY = 0xFFE2E4EA;
-    static final int INK = 0xFF1A1A2E;
-    static final int GREEN = 0xFF10B981;
-    static final int BORDER = 0xFFE2E4EA;
+    static int TEAL, TEAL_L, GREY, INK, GREEN, BORDER;
+    static int BG, CARD, TEXT2, TEXT3, CHIP_OFF, BADGE_BG, BADGE_TX, CELL_ON;
+    boolean dark;
+    String themeMode = "system";
+    static String latestTag = null, latestApkUrl = null, latestNotes = null;
+    static boolean updateChecked = false;
+    int dlPercent = -1;
+    String dlError = null;
 
     JSONArray hospitals;
     JSONArray days;
@@ -61,9 +71,30 @@ public class MainActivity extends Activity {
 
     String[] dayShort = {"س", "ح", "ن", "ث", "ر", "خ", "ج"};
 
+    static int[] palette(boolean dk) {
+        if (dk) {
+            return new int[]{0xFF0F1115, 0xFF171A21, 0xFF262B36, 0xFFF2F4F8, 0xFFB6BCC9, 0xFF7D8494,
+                    0xFF3B82F6, 0xFF1B2233, 0xFF10B981, 0xFF232833, 0xFF10331F, 0xFF34D399, 0xFF10261C};
+        }
+        return new int[]{0xFFF6F7F9, 0xFFFFFFFF, 0xFFE2E4EA, 0xFF1A1A2E, 0xFF4A4A5A, 0xFF8A8A9A,
+                0xFF2563EB, 0xFFEEF2FF, 0xFF10B981, 0xFFF0F1F5, 0xFFDCFCE7, 0xFF15803D, 0xFFECFDF5};
+    }
+
+    void applyTheme() {
+        int[] p = palette(dark);
+        BG = p[0]; CARD = p[1]; BORDER = p[2]; INK = p[3]; TEXT2 = p[4]; TEXT3 = p[5];
+        TEAL = p[6]; TEAL_L = p[7]; GREEN = p[8]; CHIP_OFF = p[9]; BADGE_BG = p[10]; BADGE_TX = p[11]; CELL_ON = p[12];
+        GREY = BORDER;
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        SharedPreferences prefs = getSharedPreferences("settings", MODE_PRIVATE);
+        themeMode = prefs.getString("theme", "system");
+        boolean sysDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        dark = themeMode.equals("dark") || (themeMode.equals("system") && sysDark);
+        applyTheme();
         try {
             InputStream is = getAssets().open("clinics.json");
             byte[] buf = new byte[is.available()];
@@ -82,21 +113,33 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFF6F7F9);
+        root.setBackgroundColor(BG);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setPadding(dp(8), dp(12), dp(8), 0);
+        hdr.addView(new View(this), lp(dp(52), dp(44)));
         TextView title = new TextView(this);
         title.setText("عيادات المستشفيات");
         title.setTextColor(INK);
         title.setTextSize(22);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(22), 0, dp(2));
-        root.addView(title, lp(-1, -2));
+        hdr.addView(title, lp(0, -2, 1));
+        TextView gear = tv("\u2699", 22, TEXT2, false);
+        gear.setGravity(Gravity.CENTER);
+        hdr.addView(gear, lp(dp(52), dp(44)));
+        gear.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { mode = 3; openHospital = null; rerender(); }
+        });
+        root.addView(hdr, lp(-1, -2));
 
         TextView sub = new TextView(this);
         sub.setText("جداول عيادات المستشفيات العسكرية");
-        sub.setTextColor(0xFF4A4A5A);
+        sub.setTextColor(TEXT2);
         sub.setTextSize(14);
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(0, dp(4), 0, dp(16));
@@ -117,7 +160,7 @@ public class MainActivity extends Activity {
         search.setTextSize(15);
         search.setSingleLine(true);
         GradientDrawable sg = new GradientDrawable();
-        sg.setColor(Color.WHITE);
+        sg.setColor(CARD);
         sg.setCornerRadius(dp(12));
         sg.setStroke(dp(1), BORDER);
         search.setBackground(sg);
@@ -149,6 +192,7 @@ public class MainActivity extends Activity {
             public void onClick(View v) { mode = 2; openHospital = null; rerender(); }
         });
         rerender();
+        checkUpdate(true);
     }
 
     // ---------- helpers ----------
@@ -173,7 +217,7 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.WHITE);
+        g.setColor(CARD);
         g.setCornerRadius(dp(12));
         g.setStroke(dp(1), BORDER);
         c.setBackground(g);
@@ -216,16 +260,25 @@ public class MainActivity extends Activity {
     // ---------- rendering ----------
     void rerender() {
         String q = search == null ? "" : search.getText().toString().trim();
-        tabList.setTextColor(mode == 0 ? TEAL : 0xFF8A8A9A);
-        tabToday.setTextColor(mode == 1 ? TEAL : 0xFF8A8A9A);
+        tabList.setTextColor(mode == 0 ? TEAL : TEXT3);
+        tabToday.setTextColor(mode == 1 ? TEAL : TEXT3);
         tabList.setBackgroundColor(mode == 0 ? TEAL_L : Color.WHITE);
         tabToday.setBackgroundColor(mode == 1 ? TEAL_L : Color.WHITE);
-        tabTable.setTextColor(mode == 2 ? TEAL : 0xFF8A8A9A);
+        tabTable.setTextColor(mode == 2 ? TEAL : TEXT3);
         tabTable.setBackgroundColor(mode == 2 ? TEAL_L : Color.WHITE);
+        if (mode == 3) {
+            tabList.setTextColor(TEXT3);
+            tabToday.setTextColor(TEXT3);
+            tabTable.setTextColor(TEXT3);
+            tabList.setBackgroundColor(CARD);
+            tabToday.setBackgroundColor(CARD);
+            tabTable.setBackgroundColor(CARD);
+        }
         content.removeAllViews();
         if (openHospital != null) { renderHospital(openHospital); return; }
         if (mode == 1) { renderToday(); return; }
         if (mode == 2) { renderTable(); return; }
+        if (mode == 3) { renderSettings(); return; }
         renderList(q);
     }
 
@@ -243,8 +296,8 @@ public class MainActivity extends Activity {
         if (n == 0) return;
         View c = card();
         ((LinearLayout) c).addView(tv("ناقصة بيانات (" + n + ")", 14, 0xFFB45309, true));
-        ((LinearLayout) c).addView(tv(sb.toString(), 12, 0xFF4A4A5A, false));
-        ((LinearLayout) c).addView(tv("الجداول الأصلية لهذه المنشآت غير مقروءة بدرجة كافية، فالأيام تُركت فاضية لحد ما توصل صور أوضح.", 11, 0xFF8A8A9A, false));
+        ((LinearLayout) c).addView(tv(sb.toString(), 12, TEXT2, false));
+        ((LinearLayout) c).addView(tv("الجداول الأصلية لهذه المنشآت غير مقروءة بدرجة كافية، فالأيام تُركت فاضية لحد ما توصل صور أوضح.", 11, TEXT3, false));
         addCard(c, 8);
     }
 
@@ -273,7 +326,7 @@ public class MainActivity extends Activity {
             cardClick(card, hn);
             ((LinearLayout) card).addView(t, lp(-1, -2));
             String meta = (cs == null ? 0 : cs.length()) + " عيادة";
-            TextView m = tv(meta, 12, 0xFF4A4A5A, false);
+            TextView m = tv(meta, 12, TEXT2, false);
             ((LinearLayout) card).addView(m, lp(-1, -2));
             if (!q.isEmpty()) {
                 StringBuilder sb = new StringBuilder();
@@ -288,7 +341,7 @@ public class MainActivity extends Activity {
         }
         if (shown == 0) {
             View c = card();
-            ((LinearLayout) c).addView(tv("لا نتائج مطابقة", 15, 0xFF4A4A5A, false));
+            ((LinearLayout) c).addView(tv("لا نتائج مطابقة", 15, TEXT2, false));
             addCard(c, 8);
         }
         addNotes();
@@ -305,7 +358,7 @@ public class MainActivity extends Activity {
         String dn = days.optString(idx, "");
         View head = card();
         ((LinearLayout) head).addView(tv("عيادات يوم " + dn, 17, TEAL, true));
-        ((LinearLayout) head).addView(tv("اضغط على المستشفى لعرض كل عياداته", 12, 0xFF4A4A5A, false));
+        ((LinearLayout) head).addView(tv("اضغط على المستشفى لعرض كل عياداته", 12, TEXT2, false));
         addCard(head, 8);
 
         int total = 0;
@@ -335,7 +388,7 @@ public class MainActivity extends Activity {
         }
         if (total == 0) {
             View c = card();
-            ((LinearLayout) c).addView(tv("لا توجد عيادات مسجلة في هذا اليوم", 15, 0xFF4A4A5A, false));
+            ((LinearLayout) c).addView(tv("لا توجد عيادات مسجلة في هذا اليوم", 15, TEXT2, false));
             addCard(c, 8);
         }
     }
@@ -359,9 +412,9 @@ public class MainActivity extends Activity {
         View head = card();
         ((LinearLayout) head).addView(tv(name, 18, TEAL, true));
         String note = h.optString("note", "");
-        if (note.length() > 0) ((LinearLayout) head).addView(tv(note, 12, 0xFF4A4A5A, false));
+        if (note.length() > 0) ((LinearLayout) head).addView(tv(note, 12, TEXT2, false));
         if (h.optBoolean("inc", false)) ((LinearLayout) head).addView(tv("بيانات الأيام ناقصة - محتاجة صورة أوضح للجدول", 12, 0xFFB45309, true));
-        if ("user".equals(h.optString("src", ""))) ((LinearLayout) head).addView(tv("البيانات مؤكدة من المستخدم، مش من الصورة", 12, 0xFF15803D, true));
+        if ("user".equals(h.optString("src", ""))) ((LinearLayout) head).addView(tv("البيانات مؤكدة من المستخدم، مش من الصورة", 12, BADGE_TX, true));
         final JSONArray pages = h.optJSONArray("p");
         if (pages != null && pages.length() > 0) {
             StringBuilder sb = new StringBuilder("صورة الجدول الأصلي: ");
@@ -399,7 +452,7 @@ public class MainActivity extends Activity {
         if (noDays > 0) {
             View hd = card();
             ((LinearLayout) hd).addView(tv("بدون مواعيد (" + noDays + ")", 13, 0xFFB45309, true));
-            ((LinearLayout) hd).addView(tv("عيادات مذكورة في الجدول من غير أيام محددة، فمسيبة من غير أيام.", 11, 0xFF8A8A9A, false));
+            ((LinearLayout) hd).addView(tv("عيادات مذكورة في الجدول من غير أيام محددة، فمسيبة من غير أيام.", 11, TEXT3, false));
             addCard(hd, 10);
             for (int j = 0; j < cs.length(); j++) {
                 JSONArray c = cs.optJSONArray(j);
@@ -415,19 +468,19 @@ public class MainActivity extends Activity {
         LinearLayout inner = (LinearLayout) row;
         inner.addView(tv(c.optString(0), 15, INK, true));
         String cn = c.optString(2, "");
-        if (cn.length() > 0) inner.addView(tv(cn, 11, 0xFF8A8A9A, false));
+        if (cn.length() > 0) inner.addView(tv(cn, 11, TEXT3, false));
         LinearLayout chips = new LinearLayout(this);
         chips.setOrientation(LinearLayout.HORIZONTAL);
         chips.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         JSONArray d = c.optJSONArray(1);
         for (int k = 0; k < days.length(); k++) {
             boolean on = hasDay(d, k);
-            TextView chip = tv(days.optString(k, ""), 9, on ? Color.WHITE : 0xFF8A8A9A, true);
+            TextView chip = tv(days.optString(k, ""), 9, on ? Color.WHITE : TEXT3, true);
             chip.setSingleLine(true);
             chip.setIncludeFontPadding(false);
             chip.setGravity(Gravity.CENTER);
             GradientDrawable cg = new GradientDrawable();
-            cg.setColor(on ? GREEN : 0xFFF0F1F5);
+            cg.setColor(on ? GREEN : CHIP_OFF);
             cg.setCornerRadius(dp(8));
             chip.setBackground(cg);
             LinearLayout.LayoutParams cp = lp(0, dp(26), 1);
@@ -510,9 +563,9 @@ public class MainActivity extends Activity {
         first.setText(header ? "العيادة" : c.optString(0));
         first.setTextSize(header ? 11 : 12);
         first.setTypeface(null, Typeface.BOLD);
-        first.setTextColor(header ? 0xFF4A4A5A : INK);
+        first.setTextColor(header ? TEXT2 : INK);
         first.setPadding(dp(6), dp(8), dp(6), dp(8));
-        if (header) first.setBackgroundColor(0xFFF0F1F5);
+        if (header) first.setBackgroundColor(CHIP_OFF);
         r.addView(first, lp(dp(140), -2));
         for (int k = 0; k < days.length(); k++) {
             boolean on = !header && hasDay(c.optJSONArray(1), k);
@@ -521,10 +574,10 @@ public class MainActivity extends Activity {
             cell.setTextSize(header ? 9 : 12);
             cell.setGravity(Gravity.CENTER);
             cell.setTypeface(null, Typeface.BOLD);
-            cell.setTextColor(header ? 0xFF4A4A5A : (on ? 0xFF15803D : 0xFF8A8A9A));
+            cell.setTextColor(header ? TEXT2 : (on ? BADGE_TX : TEXT3));
             cell.setPadding(0, dp(8), 0, dp(8));
-            if (header) cell.setBackgroundColor(0xFFF0F1F5);
-            else if (on) cell.setBackgroundColor(0xFFECFDF5);
+            if (header) cell.setBackgroundColor(CHIP_OFF);
+            else if (on) cell.setBackgroundColor(CELL_ON);
             LinearLayout.LayoutParams cp = lp(dp(44), -2);
             cp.setMargins(dp(1), 0, dp(1), 0);
             r.addView(cell, cp);
@@ -538,14 +591,14 @@ public class MainActivity extends Activity {
         TextView t1 = tv("مواعيد العيادات الخارجية", 20, INK, true);
         t1.setGravity(Gravity.CENTER);
         hl.addView(t1, lp(-1, -2));
-        TextView t2 = tv("جداول العيادات في المستشفيات العسكرية", 13, 0xFF4A4A5A, false);
+        TextView t2 = tv("جداول العيادات في المستشفيات العسكرية", 13, TEXT2, false);
         t2.setGravity(Gravity.CENTER);
         t2.setPadding(0, dp(2), 0, dp(10));
         hl.addView(t2, lp(-1, -2));
-        TextView bd = tv(totalClinics() + " عيادة في " + hospitals.length() + " منشأة", 12, 0xFF15803D, true);
+        TextView bd = tv(totalClinics() + " عيادة في " + hospitals.length() + " منشأة", 12, BADGE_TX, true);
         bd.setGravity(Gravity.CENTER);
         GradientDrawable bgd = new GradientDrawable();
-        bgd.setColor(0xFFDCFCE7);
+        bgd.setColor(BADGE_BG);
         bgd.setCornerRadius(dp(8));
         bd.setBackground(bgd);
         bd.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -556,7 +609,7 @@ public class MainActivity extends Activity {
 
         View sel = card();
         LinearLayout sl = (LinearLayout) sel;
-        sl.addView(tv("اختر المستشفى", 12, 0xFF8A8A9A, false), lp(-1, -2));
+        sl.addView(tv("اختر المستشفى", 12, TEXT3, false), lp(-1, -2));
         final String[] names = new String[hospitals.length()];
         for (int i = 0; i < hospitals.length(); i++) {
             JSONObject h = hospitals.optJSONObject(i);
@@ -624,17 +677,16 @@ public class MainActivity extends Activity {
         String note = h.optString("note", "");
         if (note.length() > 0) {
             View nc = card();
-            ((LinearLayout) nc).addView(tv(note, 12, 0xFF4A4A5A, false));
+            ((LinearLayout) nc).addView(tv(note, 12, TEXT2, false));
             addCard(nc, 8);
         }
-        contactCard();
     }
 
     void contactCard() {
         View c = card();
         LinearLayout cl = (LinearLayout) c;
         cl.addView(tv("الإبلاغ عن مشكلة أو تعديل", 15, INK, true), lp(-1, -2));
-        cl.addView(tv("لو لقيت معلومة غلط أو عيادة ناقصة، بلّغ.", 12, 0xFF4A4A5A, false), lp(-1, -2));
+        cl.addView(tv("لو لقيت معلومة غلط أو عيادة ناقصة، بلّغ.", 12, TEXT2, false), lp(-1, -2));
         addLink(cl, "إيميل", "mohamed8omara@gmail.com", "mailto:mohamed8omara@gmail.com");
         addLink(cl, "فيسبوك", "facebook.com/mohamed8omara", "https://www.facebook.com/mohamed8omara");
         addLink(cl, "واتساب", "wa.me/mohamed8omara", "https://wa.me/mohamed8omara");
@@ -651,7 +703,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        row.addView(tv(label, 13, 0xFF4A4A5A, true), lp(dp(72), -2));
+        row.addView(tv(label, 13, TEXT2, true), lp(dp(72), -2));
         row.addView(tv(shown, 13, TEAL, false), lp(0, -2, 1));
         LinearLayout.LayoutParams rp = lp(-1, -2);
         rp.setMargins(0, dp(8), 0, 0);
@@ -800,6 +852,303 @@ public class MainActivity extends Activity {
         }
     }
 
+    static final String[][] CHANGELOG = {
+        {"1.7", "إعدادات جديدة: ثيمات ليل ونهار وحسب النظام، تحديث النسخة من GitHub مع التحقق من التوقيع، سجل التحديث، ونقل قسم الإبلاغ عن المشاكل للإعدادات."},
+        {"1.6.1", "تصحيح اسم «كارما ٢» إلى «بالعاصمة»."},
+        {"1.6", "قسم الإبلاغ عن مشكلة أو تعديل، وزرار صورة الجدول الأصلي في تاب الجدول."},
+        {"1.5", "تصميم جديد + تاب ثالث «الجدول» بمشاركة وطباعة."},
+        {"1.4.1", "أسماء الأيام بخط 9sp."},
+        {"1.4", "أسماء الأيام كاملة في صف واحد."},
+        {"1.3", "كارما ٢ والهايكستب من كلام المستخدم."},
+        {"1.2", "السويس ومصطفى كامل والشرقية من المستخدم، وحذف العيادات من غير أيام."},
+        {"1.1", "قايمة «ناقصة بيانات»."},
+        {"1.0", "أول إصدار: 23 منشأة و389 سطر عيادة."}
+    };
+
+    String curVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Throwable t) { return "0"; }
+    }
+
+    String verCode() {
+        try { return String.valueOf(getPackageManager().getPackageInfo(getPackageName(), 0).versionCode); }
+        catch (Throwable t) { return ""; }
+    }
+
+    static int[] vnum(String v) {
+        v = v == null ? "" : v.replaceAll("[^0-9.]", "");
+        String[] p = v.split("\\.");
+        int[] r = new int[3];
+        for (int i = 0; i < 3 && i < p.length; i++) {
+            try { r[i] = Integer.parseInt(p[i]); } catch (Exception e) { r[i] = 0; }
+        }
+        return r;
+    }
+
+    boolean hasUpdate() {
+        if (latestTag == null) return false;
+        int[] a = vnum(latestTag), b = vnum(curVersion());
+        for (int i = 0; i < 3; i++) {
+            if (a[i] > b[i]) return true;
+            if (a[i] < b[i]) return false;
+        }
+        return false;
+    }
+
+    void renderSettings() {
+        View head = card();
+        LinearLayout hl = (LinearLayout) head;
+        LinearLayout back = new LinearLayout(this);
+        back.setOrientation(LinearLayout.HORIZONTAL);
+        back.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        back.addView(tv("‹ رجوع", 14, TEAL, true), lp(-2, -2));
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { mode = 0; rerender(); }
+        });
+        hl.addView(back, lp(-1, -2));
+        hl.addView(tv("الإعدادات", 20, INK, true), lp(-1, -2));
+
+        View tc = card();
+        LinearLayout tl = (LinearLayout) tc;
+        tl.addView(tv("الثيم", 15, INK, true), lp(-1, -2));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        String[][] opts = {{"light", "فاتح"}, {"dark", "داكن"}, {"system", "حسب النظام"}};
+        for (int i = 0; i < opts.length; i++) {
+            final String key = opts[i][0];
+            boolean sel = themeMode.equals(key);
+            TextView o = new TextView(this);
+            o.setText(opts[i][1]);
+            o.setTextSize(13);
+            o.setTypeface(null, Typeface.BOLD);
+            o.setGravity(Gravity.CENTER);
+            o.setTextColor(sel ? Color.WHITE : TEXT3);
+            GradientDrawable og = new GradientDrawable();
+            og.setColor(sel ? TEAL : CHIP_OFF);
+            og.setCornerRadius(dp(8));
+            o.setBackground(og);
+            LinearLayout.LayoutParams op = lp(0, dp(40), 1);
+            op.setMargins(dp(3), dp(10), dp(3), 0);
+            row.addView(o, op);
+            o.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    themeMode = key;
+                    getSharedPreferences("settings", MODE_PRIVATE).edit().putString("theme", key).apply();
+                    boolean sysDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+                    dark = key.equals("dark") || (key.equals("system") && sysDark);
+                    recreate();
+                }
+            });
+        }
+        tl.addView(row, lp(-1, -2));
+        addCard(tc, 8);
+
+        View uc = card();
+        LinearLayout ul = (LinearLayout) uc;
+        ul.addView(tv("تحديث النسخة", 15, INK, true), lp(-1, -2));
+        ul.addView(tv("الإصدار الحالي: " + curVersion() + " (" + verCode() + ")", 12, TEXT2, false), lp(-1, -2));
+        if (hasUpdate()) {
+            RingView ring = new RingView(this);
+            ring.pct = dlPercent < 0 ? 0 : dlPercent;
+            LinearLayout.LayoutParams rp = lp(dp(120), dp(120));
+            rp.gravity = Gravity.CENTER_HORIZONTAL;
+            rp.setMargins(0, dp(12), 0, dp(6));
+            ul.addView(ring, rp);
+            TextView st = tv("إصدار جديد متاح: " + latestTag, 13, BADGE_TX, true);
+            st.setGravity(Gravity.CENTER);
+            ul.addView(st, lp(-1, -2));
+            if (dlError != null) {
+                TextView er = tv(dlError, 12, 0xFFDC2626, false);
+                er.setGravity(Gravity.CENTER);
+                ul.addView(er, lp(-1, -2));
+            }
+            TextView dl = pill(dlPercent >= 0 && dlPercent < 100 ? "جاري التنزيل… " + dlPercent + "%" : "تنزيل وتثبيت");
+            LinearLayout.LayoutParams dp2 = lp(-1, dp(44));
+            dp2.setMargins(0, dp(10), 0, 0);
+            ul.addView(dl, dp2);
+            dl.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { if (dlPercent < 0) downloadAndInstall(); }
+            });
+        } else {
+            TextView st = tv(updateChecked ? (latestTag == null ? "تعذر الفحص" : "أنت على أحدث إصدار") : "بيفحص…", 12, TEXT2, false);
+            ul.addView(st, lp(-1, -2));
+            TextView chk = pill("فحص التحديثات");
+            LinearLayout.LayoutParams cp2 = lp(-1, dp(44));
+            cp2.setMargins(0, dp(10), 0, 0);
+            ul.addView(chk, cp2);
+            chk.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { updateChecked = false; latestTag = null; rerender(); checkUpdate(false); }
+            });
+        }
+        addCard(uc, 8);
+
+        View lc = card();
+        LinearLayout ll = (LinearLayout) lc;
+        ll.addView(tv("سجل التحديث", 15, INK, true), lp(-1, -2));
+        for (int i = 0; i < CHANGELOG.length; i++) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.VERTICAL);
+            line.setPadding(0, dp(10), 0, dp(2));
+            line.addView(tv("الإصدار " + CHANGELOG[i][0], 13, TEAL, true), lp(-1, -2));
+            line.addView(tv(CHANGELOG[i][1], 12, TEXT2, false), lp(-1, -2));
+            ll.addView(line, lp(-1, -2));
+        }
+        addCard(lc, 8);
+
+        contactCard();
+    }
+
+    class RingView extends View {
+        int pct = 0;
+        RingView(android.content.Context c) { super(c); }
+        protected void onDraw(Canvas cv) {
+            int w = getWidth(), h = getHeight();
+            float r = Math.min(w, h) / 2f - dp(7);
+            Paint bgp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bgp.setStyle(Paint.Style.STROKE);
+            bgp.setStrokeWidth(dp(8));
+            bgp.setColor(CHIP_OFF);
+            cv.drawCircle(w / 2f, h / 2f, r, bgp);
+            Paint fg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fg.setStyle(Paint.Style.STROKE);
+            fg.setStrokeWidth(dp(8));
+            fg.setColor(GREEN);
+            fg.setStrokeCap(Paint.Cap.ROUND);
+            RectF box = new RectF(w / 2f - r, h / 2f - r, w / 2f + r, h / 2f + r);
+            cv.drawArc(box, -90, 360f * Math.max(0, Math.min(100, pct)) / 100f, false, fg);
+            Paint tx = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tx.setColor(INK);
+            tx.setTextSize(dp(16));
+            tx.setTextAlign(Paint.Align.CENTER);
+            tx.setFakeBoldText(true);
+            cv.drawText(pct + "%", w / 2f, h / 2f + dp(6), tx);
+        }
+    }
+
+    void checkUpdate(final boolean silent) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    java.net.URL u = new java.net.URL("https://api.github.com/repos/mohamed8omara/clinics-app/releases/latest");
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) u.openConnection();
+                    c.setRequestProperty("Accept", "application/vnd.github+json");
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(10000);
+                    java.io.InputStream in = c.getInputStream();
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                    in.close();
+                    JSONObject o = new JSONObject(new String(bo.toByteArray(), "UTF-8"));
+                    String tag = o.optString("tag_name", "");
+                    String apk = null;
+                    JSONArray as = o.optJSONArray("assets");
+                    for (int i = 0; as != null && i < as.length(); i++) {
+                        JSONObject a = as.optJSONObject(i);
+                        if (a != null && a.optString("name", "").endsWith(".apk")) {
+                            apk = a.optString("browser_download_url", "");
+                            break;
+                        }
+                    }
+                    latestTag = tag;
+                    latestApkUrl = apk;
+                    latestNotes = o.optString("body", "");
+                    updateChecked = true;
+                    runOnUiThread(new Runnable() { public void run() { rerender(); } });
+                } catch (Throwable t) {
+                    updateChecked = true;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (!silent) Toast.makeText(MainActivity.this, "تعذر فحص التحديثات", Toast.LENGTH_SHORT).show();
+                            rerender();
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    boolean sameSignature(String path) {
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            android.content.pm.PackageInfo cur = pm.getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
+            android.content.pm.PackageInfo nw = pm.getPackageArchiveInfo(path, android.content.pm.PackageManager.GET_SIGNATURES);
+            if (nw == null || nw.signatures == null || cur.signatures == null) return false;
+            return java.util.Arrays.equals(cur.signatures[0].toByteArray(), nw.signatures[0].toByteArray());
+        } catch (Throwable t) { return false; }
+    }
+
+    void downloadAndInstall() {
+        if (latestApkUrl == null) { Toast.makeText(this, "مفيش ملف تحديث", Toast.LENGTH_SHORT).show(); return; }
+        dlPercent = 0;
+        dlError = null;
+        rerender();
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    java.net.URL u = new java.net.URL(latestApkUrl);
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) u.openConnection();
+                    c.setInstanceFollowRedirects(true);
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    c.connect();
+                    int total = c.getContentLength();
+                    final java.io.File out = new java.io.File(getCacheDir(), "update.apk");
+                    java.io.InputStream in = c.getInputStream();
+                    java.io.FileOutputStream fo = new java.io.FileOutputStream(out);
+                    byte[] buf = new byte[8192];
+                    int n;
+                    long got = 0;
+                    int last = -1;
+                    while ((n = in.read(buf)) > 0) {
+                        fo.write(buf, 0, n);
+                        got += n;
+                        if (total > 0) {
+                            final int pc = (int) (got * 100 / total);
+                            if (pc != last) {
+                                last = pc;
+                                dlPercent = pc;
+                                runOnUiThread(new Runnable() { public void run() { if (mode == 3) rerender(); } });
+                            }
+                        }
+                    }
+                    fo.close();
+                    in.close();
+                    if (!sameSignature(out.getAbsolutePath())) {
+                        dlPercent = -1;
+                        dlError = "توقيع الملف مش مطابق لتوقيع التطبيق — التنزيل اترفض";
+                        runOnUiThread(new Runnable() { public void run() { rerender(); } });
+                        return;
+                    }
+                    dlPercent = 100;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            rerender();
+                            installApk(out);
+                        }
+                    });
+                } catch (Throwable t) {
+                    dlPercent = -1;
+                    dlError = "التنزيل فشل: " + t.getClass().getSimpleName();
+                    runOnUiThread(new Runnable() { public void run() { rerender(); } });
+                }
+            }
+        }).start();
+    }
+
+    void installApk(java.io.File f) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.parse("content://eg.clinics.apk/update.apk"), "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            Toast.makeText(this, "مقدرتش أفتح المثبّت", Toast.LENGTH_LONG).show();
+        }
+    }
+
     void addNotes() {
         if (notes == null) return;
         for (int i = 0; i < notes.length(); i++) {
@@ -807,7 +1156,7 @@ public class MainActivity extends Activity {
             if (n == null) continue;
             View c = card();
             ((LinearLayout) c).addView(tv(n.optString("t"), 14, TEAL, true));
-            ((LinearLayout) c).addView(tv(n.optString("b"), 12, 0xFF4A4A5A, false));
+            ((LinearLayout) c).addView(tv(n.optString("b"), 12, TEXT2, false));
             addCard(c, 8);
         }
         if (uncertain != null && uncertain.length() > 0) {
@@ -818,8 +1167,8 @@ public class MainActivity extends Activity {
                 if (i > 0) sb.append(" ، ");
                 sb.append("ص").append(uncertain.optInt(i));
             }
-            ((LinearLayout) c).addView(tv(sb.toString(), 12, 0xFF4A4A5A, false));
-            ((LinearLayout) c).addView(tv("الخلايا غير الواضحة في هذه الصفحات تُركت فارغة ولم تُخمَّن.", 11, 0xFF8A8A9A, false));
+            ((LinearLayout) c).addView(tv(sb.toString(), 12, TEXT2, false));
+            ((LinearLayout) c).addView(tv("الخلايا غير الواضحة في هذه الصفحات تُركت فارغة ولم تُخمَّن.", 11, TEXT3, false));
             addCard(c, 8);
         }
     }
