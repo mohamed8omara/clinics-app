@@ -417,7 +417,12 @@ public class MainActivity extends Activity {
             return;
         }
         final String nq = norm(q);
-        if (nq.isEmpty()) renderIncomplete();
+        if (nq.isEmpty()) {
+            View info = card();
+            ((LinearLayout) info).addView(tv("الأرقام متجمعة من مواقع المستشفيات ودليل وزارة الدفاع. الرقم اللي عليه «غير مؤكد» محتاج تأكيد بالتليفون قبل الاعتماد عليه.", 11, TEXT3, false));
+            addCard(info, 8);
+            renderIncomplete();
+        }
         int shown = 0;
         for (int i = 0; i < hospitals.length(); i++) {
             JSONObject h = hospitals.optJSONObject(i);
@@ -472,6 +477,88 @@ public class MainActivity extends Activity {
         if (now - lastTap < 350) return false;
         lastTap = now;
         return true;
+    }
+
+    TextView warnBadge(String s) {
+        TextView b = new TextView(this);
+        b.setText(s);
+        b.setTextSize(11);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setTextColor(dark ? 0xFFFBBF24 : 0xFF92400E);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(dark ? 0xFF3B3416 : 0xFFFEF3C7);
+        g.setCornerRadius(dp(50));
+        b.setBackground(g);
+        b.setPadding(dp(13), dp(5), dp(13), dp(5));
+        return b;
+    }
+
+    void dial(String raw) {
+        String digits = raw == null ? "" : raw.replaceAll("[^0-9+]", "");
+        if (digits.length() == 0) {
+            Toast.makeText(this, "الرقم غير صالح", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits)));
+        } catch (Throwable t) {
+            Toast.makeText(this, "مفيش تطبيق تليفون على الجهاز", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    void addPhoneBlock(LinearLayout parent, JSONArray ph) {
+        parent.addView(tv("أرقام الحجز", 13, TEXT2, true), lp(-1, -2));
+        if (ph == null || ph.length() == 0) {
+            parent.addView(tv("الرقم غير متاح", 13, TEXT3, false), lp(-1, -2));
+            return;
+        }
+        for (int i = 0; i < ph.length(); i++) {
+            JSONArray e = ph.optJSONArray(i);
+            if (e == null) continue;
+            final String num = e.optString(0, "");
+            if (num.length() == 0) continue;
+            String kind = e.optString(1, "");
+            String lbl = e.optString(2, "");
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(0, dp(9), 0, dp(9));
+            TextView ic = tv("\u260E", 16, TEAL, false);
+            ic.setPadding(0, 0, dp(8), 0);
+            line.addView(ic, lp(-2, -2));
+            TextView numT = tv(num, 16, TEAL, true);
+            numT.setTextDirection(View.TEXT_DIRECTION_LTR);
+            line.addView(numT, lp(-2, -2));
+            if (lbl.length() > 0) {
+                TextView lb = tv(lbl, 11, TEXT3, false);
+                LinearLayout.LayoutParams lbp = lp(0, -2, 1);
+                lbp.setMargins(dp(8), 0, 0, 0);
+                line.addView(lb, lbp);
+            } else {
+                line.addView(new View(this), lp(0, 1, 1));
+            }
+            if ("third".equals(kind)) {
+                LinearLayout.LayoutParams wp = lp(-2, -2);
+                wp.setMargins(dp(6), 0, 0, 0);
+                line.addView(warnBadge("غير مؤكد"), wp);
+            } else if ("sheet".equals(kind)) {
+                LinearLayout.LayoutParams sp3 = lp(-2, -2);
+                sp3.setMargins(dp(6), 0, 0, 0);
+                line.addView(badge("من جدول المستشفى"), sp3);
+            }
+            line.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { if (!tapOk()) return; dial(num); }
+            });
+            parent.addView(line, lp(-1, -2));
+            if (i < ph.length() - 1) {
+                View sep = new View(this);
+                sep.setBackgroundColor(BORDER);
+                LinearLayout.LayoutParams sp4 = lp(-1, dp(1));
+                sp4.setMargins(dp(24), 0, 0, 0);
+                parent.addView(sep, sp4);
+            }
+        }
     }
 
     void cardClick(View v, final String hn) {
@@ -558,6 +645,13 @@ public class MainActivity extends Activity {
             bpr2.setMargins(0, dp(10), 0, 0);
             ((LinearLayout) head).addView(badge("البيانات مؤكدة من المستخدم، مش من الصورة"), bpr2);
         }
+        LinearLayout phBox = new LinearLayout(this);
+        phBox.setOrientation(LinearLayout.VERTICAL);
+        phBox.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        phBox.setPadding(0, dp(14), 0, 0);
+        addPhoneBlock(phBox, h.optJSONArray("ph"));
+        ((LinearLayout) head).addView(phBox, lp(-1, -2));
+
         final JSONArray pages = h.optJSONArray("p");
         if (pages != null && pages.length() > 0) {
             StringBuilder sb = new StringBuilder("صورة الجدول الأصلي: ");
@@ -1156,6 +1250,7 @@ public class MainActivity extends Activity {
     }
 
     static final String[][] CHANGELOG = {
+        {"1.9.9", "أرقام حجز العيادات لكل منشأة مع زرار اتصال (بيفتح الـdialer)، ومصدر كل رقم: متحقق أو «غير مؤكد» أو «من جدول المستشفى»، والمنشآت اللي مفيش لها رقم مكتوب عليها «الرقم غير متاح»."},
         {"1.9.8", "تنضيف أخطاء: حفظ الحالة عند لف الشاشة، بحث عربي متسامح (أ/ا، ة/ه، ى/ي، التشكيل)، منع الضغط المزدوج، رسائل خطأ واضحة بدل الفشل الصامت، وإصلاح تباين زرار صورة الجدول في الوضع الغامق."},
         {"1.9.7", "تصميم Material 3: ديالوجات موحّدة بشكل M3 بدل ستايل أندرويد القديم، كروت وأزرار وتبويبات وشريط بحث على نظام M3، ورقم الإصدار في الإعدادات بقى ديناميك من التطبيق."},
         {"1.9.6", "إصلاح التثبيت: التحديث بقى بيتثبت بـPackageInstaller، ولو محتاج إذن التثبيت بيطلبه ويكمّل لوحده، وأي خطأ بيظهر في الإعدادات بدل ما يتخفى."},
