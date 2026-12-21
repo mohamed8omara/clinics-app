@@ -140,6 +140,7 @@ public class MainActivity extends Activity {
             hospitals = new JSONArray();
             days = new JSONArray();
         }
+        loadChangelog();
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1384,31 +1385,34 @@ public class MainActivity extends Activity {
         }
     }
 
-    static final String[][] CHANGELOG = {
-        {"2.0.4", "تصحيح علاج طبيعي (الأربعاء للفريق الطبي) وجراحة (الاثنين والأربعاء والخميس) في عيادات مدينة المستقبل."},
-        {"2.0.3", "«عيادات مدينة المستقبل» بدل «العيادة الخارجية المجمعة مستوى (أ)»، وأسماء الأطباء اتضافت لكل يوم (بتظهر في بوب أب اليوم بس)، وتصحيح أيام عظام وجلدية وجراحة من الصورة."},
-        {"2.0.2", "مستشفى دمنهور العسكري (21 عيادة، جدول من ٢٠٢٦/١٠/٢٥) — الكومنتات بتظهر في بوب أب اليوم بس."},
-        {"2.0.1", "مستشفى كفر الشيخ العسكري (19 عيادة بجدول سبتمبر ٢٠٢٦)، وكل يوم بقى معاه اسم الطبيب والوقت، والضغط على أي يوم بيفتح تفاصيله، والبحث بقى بيشمل أسماء الأطباء."},
-        {"2.0.0", "قسم الأرقام بقى «أرقام التواصل والحجز» — أغلب أرقام دليل وزارة الدفاع سنترالات تواصل مش خطوط حجز مباشرة."},
-        {"1.9.9", "أرقام حجز العيادات لكل منشأة مع زرار اتصال (بيفتح الـdialer)، ومصدر كل رقم: متحقق أو «غير مؤكد» أو «من جدول المستشفى»، والمنشآت اللي مفيش لها رقم مكتوب عليها «الرقم غير متاح»."},
-        {"1.9.8", "تنضيف أخطاء: حفظ الحالة عند لف الشاشة، بحث عربي متسامح (أ/ا، ة/ه، ى/ي، التشكيل)، منع الضغط المزدوج، رسائل خطأ واضحة بدل الفشل الصامت، وإصلاح تباين زرار صورة الجدول في الوضع الغامق."},
-        {"1.9.7", "تصميم Material 3: ديالوجات موحّدة بشكل M3 بدل ستايل أندرويد القديم، كروت وأزرار وتبويبات وشريط بحث على نظام M3، ورقم الإصدار في الإعدادات بقى ديناميك من التطبيق."},
-        {"1.9.6", "إصلاح التثبيت: التحديث بقى بيتثبت بـPackageInstaller، ولو محتاج إذن التثبيت بيطلبه ويكمّل لوحده، وأي خطأ بيظهر في الإعدادات بدل ما يتخفى."},
-        {"1.9.5", "رسالة «متوفر تحديث» أول ما تفتح التطبيق (فحص مرة كل يوم) برقم الإصدار والتغييرات، والملف بيتحفظ في Downloads ويتأكد من التوقيع قبل التثبيت."},
-        {"1.9.4", "targetSdk 35 و compileSdk 35 + توقيع v1/v2/v3 (إصلاح حظر Play Protect)."},
-        {"1.9.3", "مستشفى كارما ١ (١٣ عيادة) وأيقونة جديدة تقويم + نبض على كحلي."},
-        {"1.9.2", "أيقونة الهلال الأحمر (اتشالت بعد كده)."},
-        {"1.7", "إعدادات جديدة: ثيمات ليل ونهار وحسب النظام، تحديث النسخة من GitHub مع التحقق من التوقيع، سجل التحديث، ونقل قسم الإبلاغ عن المشاكل للإعدادات."},
-        {"1.6.1", "تصحيح اسم «كارما ٢» إلى «بالعاصمة»."},
-        {"1.6", "قسم الإبلاغ عن مشكلة أو تعديل، وزرار صورة الجدول الأصلي في تاب الجدول."},
-        {"1.5", "تصميم جديد + تاب ثالث «الجدول» بمشاركة وطباعة."},
-        {"1.4.1", "أسماء الأيام بخط 9sp."},
-        {"1.4", "أسماء الأيام كاملة في صف واحد."},
-        {"1.3", "كارما ٢ والهايكستب من كلام المستخدم."},
-        {"1.2", "السويس ومصطفى كامل والشرقية من المستخدم، وحذف العيادات من غير أيام."},
-        {"1.1", "قايمة «ناقصة بيانات»."},
-        {"1.0", "أول إصدار: 23 منشأة و389 سطر عيادة."}
-    };
+    static String[][] CHANGELOG = new String[0][0];
+
+    void loadChangelog() {
+        try {
+            InputStream is = getAssets().open("changelog.json");
+            byte[] buf = new byte[is.available()];
+            is.read(buf);
+            is.close();
+            JSONArray a = new JSONArray(new String(buf, "UTF-8"));
+            String[][] out = new String[a.length()][2];
+            int k = 0;
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                String v = o.optString("v", "");
+                String t = o.optString("t", "");
+                if (v.length() == 0 || t.length() == 0) continue;
+                out[k][0] = v;
+                out[k][1] = t;
+                k++;
+            }
+            String[][] fit = new String[k][2];
+            for (int i = 0; i < k; i++) { fit[i][0] = out[i][0]; fit[i][1] = out[i][1]; }
+            CHANGELOG = fit;
+        } catch (Throwable t) {
+            CHANGELOG = new String[0][0];
+        }
+    }
 
     String curVersion() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
@@ -1538,6 +1542,10 @@ public class MainActivity extends Activity {
         View lc = card();
         LinearLayout ll = (LinearLayout) lc;
         ll.addView(tv("سجل التحديث", 15, INK, true), lp(-1, -2));
+        if (CHANGELOG.length == 0) {
+            ll.addView(tv("الإصدار " + curVersion(), 13, TEAL, true), lp(-1, -2));
+            ll.addView(tv("تفاصيل التغييرات مش محمّلة على الجهاز.", 12, TEXT2, false), lp(-1, -2));
+        }
         for (int i = 0; i < CHANGELOG.length; i++) {
             LinearLayout line = new LinearLayout(this);
             line.setOrientation(LinearLayout.VERTICAL);
