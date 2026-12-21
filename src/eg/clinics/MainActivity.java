@@ -507,7 +507,7 @@ public class MainActivity extends Activity {
     }
 
     void addPhoneBlock(LinearLayout parent, JSONArray ph) {
-        parent.addView(tv("أرقام الحجز", 13, TEXT2, true), lp(-1, -2));
+        parent.addView(tv("أرقام التواصل والحجز", 13, TEXT2, true), lp(-1, -2));
         if (ph == null || ph.length() == 0) {
             parent.addView(tv("الرقم غير متاح", 13, TEXT3, false), lp(-1, -2));
             return;
