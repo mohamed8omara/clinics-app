@@ -61,6 +61,9 @@ public class MainActivity extends Activity {
     String dlError = null;
     String dlSavedTo = null;
     boolean manualCheck = false;
+    boolean dlRunning = false, checking = false, installing = false;
+    long lastTap = 0;
+    String restoredQuery = null;
     static String installStatus = null;
     static java.io.File installSrc = null;
     String pendingInstall = null;
@@ -108,8 +111,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (b != null) {
+            mode = b.getInt("mode", 0);
+            openHospital = b.getString("openHospital");
+            tableSel = b.getInt("tableSel", 0);
+            String q0 = b.getString("q", null);
+            if (q0 != null && q0.length() > 0) restoredQuery = q0;
+        }
         SharedPreferences prefs = getSharedPreferences("settings", MODE_PRIVATE);
         themeMode = prefs.getString("theme", "system");
+        if (themeMode == null) themeMode = "system";
+        if (!themeMode.equals("light") && !themeMode.equals("dark") && !themeMode.equals("system")) themeMode = "system";
         boolean sysDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         dark = themeMode.equals("dark") || (themeMode.equals("system") && sysDark);
         applyTheme();
@@ -226,8 +238,25 @@ public class MainActivity extends Activity {
         tabTable.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { mode = 2; openHospital = null; rerender(); }
         });
+        if (restoredQuery != null) {
+            String q0 = restoredQuery;
+            restoredQuery = null;
+            search.setText(q0);
+            search.setSelection(q0.length());
+        }
         rerender();
         maybeDailyUpdateCheck();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        try {
+            out.putInt("mode", mode);
+            out.putString("openHospital", openHospital);
+            out.putInt("tableSel", tableSel);
+            if (search != null) out.putString("q", search.getText().toString());
+        } catch (Throwable t) { }
     }
 
     @Override
@@ -328,6 +357,16 @@ public class MainActivity extends Activity {
         return 6;
     }
 
+    static String norm(String s) {
+        if (s == null) return "";
+        s = s.replace('\u0623', '\u0627').replace('\u0625', '\u0627').replace('\u0622', '\u0627')
+             .replace('\u0649', '\u064A').replace('\u0629', '\u0647')
+             .replace('\u0624', '\u0648').replace('\u0626', '\u064A');
+        s = s.replaceAll("[\\u064B-\\u0652\\u0670\\u0640]", "");
+        s = s.replaceAll("\\s+", " ").trim();
+        return s.toLowerCase(java.util.Locale.ROOT);
+    }
+
     static boolean hasDay(JSONArray arr, int idx) {
         if (arr == null) return false;
         for (int i = 0; i < arr.length(); i++) if (arr.optInt(i, -1) == idx) return true;
@@ -336,6 +375,8 @@ public class MainActivity extends Activity {
 
     // ---------- rendering ----------
     void rerender() {
+        if (content == null) return;
+        if (tableSel < 0 || tableSel >= hospitals.length()) tableSel = 0;
         String q = search == null ? "" : search.getText().toString().trim();
         tabStyle(tabList, ind1, mode == 0);
         tabStyle(tabToday, ind2, mode == 1);
@@ -368,7 +409,15 @@ public class MainActivity extends Activity {
     }
 
     void renderList(String q) {
-        if (q.isEmpty()) renderIncomplete();
+        if (hospitals.length() == 0) {
+            View c = card();
+            ((LinearLayout) c).addView(tv("تعذر تحميل البيانات", 15, TEXT2, false));
+            ((LinearLayout) c).addView(tv("اقفل التطبيق وافتحه تاني. لو المشكلة فضلت، بلّغ عنها من الإعدادات.", 12, TEXT3, false));
+            addCard(c, 8);
+            return;
+        }
+        final String nq = norm(q);
+        if (nq.isEmpty()) renderIncomplete();
         int shown = 0;
         for (int i = 0; i < hospitals.length(); i++) {
             JSONObject h = hospitals.optJSONObject(i);
@@ -376,12 +425,12 @@ public class MainActivity extends Activity {
             String name = h.optString("n");
             JSONArray cs = h.optJSONArray("c");
             List<Integer> hits = new ArrayList<Integer>();
-            boolean nameHit = name.contains(q);
+            boolean nameHit = nq.isEmpty() || norm(name).contains(nq);
             if (cs != null) {
                 for (int j = 0; j < cs.length(); j++) {
                     JSONArray c = cs.optJSONArray(j);
                     if (c == null) continue;
-                    if (nameHit || q.isEmpty() || c.optString(0).contains(q)) hits.add(j);
+                    if (nameHit || norm(c.optString(0)).contains(nq)) hits.add(j);
                 }
             }
             if (hits.isEmpty()) continue;
@@ -418,13 +467,32 @@ public class MainActivity extends Activity {
         addNotes();
     }
 
+    boolean tapOk() {
+        long now = System.currentTimeMillis();
+        if (now - lastTap < 350) return false;
+        lastTap = now;
+        return true;
+    }
+
     void cardClick(View v, final String hn) {
         v.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { openHospital = hn; search.setText(""); rerender(); }
+            public void onClick(View x) {
+                if (!tapOk()) return;
+                if (hn.equals(openHospital)) return;
+                openHospital = hn;
+                if (search != null && search.getText().length() > 0) search.setText("");
+                rerender();
+            }
         });
     }
 
     void renderToday() {
+        if (days == null || days.length() == 0) {
+            View c = card();
+            ((LinearLayout) c).addView(tv("أيام الأسبوع مش متاحة في البيانات", 15, TEXT2, false));
+            addCard(c, 8);
+            return;
+        }
         int idx = todayIndex();
         String dn = days.optString(idx, "");
         View head = card();
@@ -476,7 +544,7 @@ public class MainActivity extends Activity {
         TextView b = tv("‹ رجوع لكل المستشفيات", 14, TEAL, true);
         ((LinearLayout) back).addView(b);
         back.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { openHospital = null; rerender(); }
+            public void onClick(View v) { if (!tapOk()) return; openHospital = null; rerender(); }
         });
         addCard(back, 8);
 
@@ -498,7 +566,7 @@ public class MainActivity extends Activity {
                 sb.append("ص").append(pages.optInt(i));
             }
             ((LinearLayout) head).addView(tv(sb.toString(), 12, TEAL, false));
-            TextView btn = tv("عرض صورة الجدول", 14, Color.WHITE, true);
+            TextView btn = tv("عرض صورة الجدول", 14, CHIP_ON_TX, true);
             btn.setGravity(Gravity.CENTER);
             GradientDrawable g = new GradientDrawable();
             g.setColor(TEAL);
@@ -515,7 +583,12 @@ public class MainActivity extends Activity {
         addCard(head, 8);
 
         JSONArray cs = h.optJSONArray("c");
-        if (cs == null) return;
+        if (cs == null || cs.length() == 0) {
+            View em = card();
+            ((LinearLayout) em).addView(tv("مفيش عيادات مسجلة للمنشأة دي", 13, TEXT2, false));
+            addCard(em, 8);
+            return;
+        }
         int noDays = 0;
         for (int j = 0; j < cs.length(); j++) {
             JSONArray c = cs.optJSONArray(j);
@@ -637,6 +710,7 @@ public class MainActivity extends Activity {
 
     Dialog m3Dialog(String title, String msg, String posLabel, final Runnable pos, String negLabel, final Runnable neg) {
         Dialog d = new Dialog(this);
+        if (isFinishing() || (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed())) return d;
         try {
             d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
             LinearLayout box = new LinearLayout(this);
@@ -695,6 +769,7 @@ public class MainActivity extends Activity {
 
     Dialog m3Sheet(String title, String[] items, final android.content.DialogInterface.OnClickListener onClick) {
         Dialog d = new Dialog(this);
+        if (isFinishing() || (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed())) return d;
         try {
             d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
             LinearLayout box = new LinearLayout(this);
@@ -860,11 +935,12 @@ public class MainActivity extends Activity {
         addPill(btns, im);
         bl.addView(btns, lp(-1, -2));
         addCard(btnCard, 8);
-        sh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { shareTable(); } });
-        pr.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { printTable(); } });
+        sh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (!tapOk()) return; shareTable(); } });
+        pr.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (!tapOk()) return; printTable(); } });
         im.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             JSONObject hh = hospitals.optJSONObject(tableSel);
             JSONArray pg = hh == null ? null : hh.optJSONArray("p");
+            if (!tapOk()) return;
             if (pg != null && pg.length() > 0) showImage(pg.optInt(0));
             else Toast.makeText(MainActivity.this, "مفيش صورة للجدول", Toast.LENGTH_SHORT).show();
         } });
@@ -912,7 +988,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bp = lp(-1, dp(44));
         bp.setMargins(0, dp(12), 0, 0);
         cl.addView(btn, bp);
-        btn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reportDialog(); } });
+        btn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (!tapOk()) return; reportDialog(); } });
         addCard(c, 8);
     }
 
@@ -1029,11 +1105,13 @@ public class MainActivity extends Activity {
     }
 
     String esc(String s) {
+        if (s == null) return "";
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     void shareTable() {
         try {
+            if (tableText().trim().length() == 0) { Toast.makeText(this, "مفيش بيانات للمشاركة", Toast.LENGTH_SHORT).show(); return; }
             JSONObject h = hospitals.optJSONObject(tableSel);
             Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("text/plain");
@@ -1045,9 +1123,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    WebView printWv = null;
+
+    @Override
+    protected void onDestroy() {
+        try {
+            if (printWv != null) { printWv.destroy(); printWv = null; }
+        } catch (Throwable t) { }
+        super.onDestroy();
+    }
+
     void printTable() {
         try {
+            if (tableHtml().length() < 60) { Toast.makeText(this, "مفيش بيانات للطباعة", Toast.LENGTH_SHORT).show(); return; }
             final WebView wv = new WebView(this);
+            printWv = wv;
             wv.setWebViewClient(new WebViewClient() {
                 public void onPageFinished(WebView view, String url) {
                     try {
@@ -1066,6 +1156,7 @@ public class MainActivity extends Activity {
     }
 
     static final String[][] CHANGELOG = {
+        {"1.9.8", "تنضيف أخطاء: حفظ الحالة عند لف الشاشة، بحث عربي متسامح (أ/ا، ة/ه، ى/ي، التشكيل)، منع الضغط المزدوج، رسائل خطأ واضحة بدل الفشل الصامت، وإصلاح تباين زرار صورة الجدول في الوضع الغامق."},
         {"1.9.7", "تصميم Material 3: ديالوجات موحّدة بشكل M3 بدل ستايل أندرويد القديم، كروت وأزرار وتبويبات وشريط بحث على نظام M3، ورقم الإصدار في الإعدادات بقى ديناميك من التطبيق."},
         {"1.9.6", "إصلاح التثبيت: التحديث بقى بيتثبت بـPackageInstaller، ولو محتاج إذن التثبيت بيطلبه ويكمّل لوحده، وأي خطأ بيظهر في الإعدادات بدل ما يتخفى."},
         {"1.9.5", "رسالة «متوفر تحديث» أول ما تفتح التطبيق (فحص مرة كل يوم) برقم الإصدار والتغييرات، والملف بيتحفظ في Downloads ويتأكد من التوقيع قبل التثبيت."},
@@ -1122,7 +1213,7 @@ public class MainActivity extends Activity {
         back.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         back.addView(tv("‹ رجوع", 14, TEAL, true), lp(-2, -2));
         back.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { mode = 0; rerender(); }
+            public void onClick(View v) { if (!tapOk()) return; mode = 0; rerender(); }
         });
         hl.addView(back, lp(-1, -2));
         hl.addView(tv("الإعدادات", 20, INK, true), lp(-1, -2));
@@ -1194,7 +1285,7 @@ public class MainActivity extends Activity {
             dp2.setMargins(0, dp(10), 0, 0);
             ul.addView(dl, dp2);
             dl.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { if (dlPercent < 0) downloadAndInstall(); }
+                public void onClick(View v) { if (dlPercent < 0 && !dlRunning) downloadAndInstall(); }
             });
         } else {
             TextView st = tv(updateChecked ? (latestTag == null ? "تعذر الفحص" : "أنت على أحدث إصدار") : "بيفحص…", 12, TEXT2, false);
@@ -1204,7 +1295,7 @@ public class MainActivity extends Activity {
             cp2.setMargins(0, dp(10), 0, 0);
             ul.addView(chk, cp2);
             chk.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { updateChecked = false; latestTag = null; manualCheck = true; rerender(); checkUpdate(false); }
+                public void onClick(View v) { if (checking) return; updateChecked = false; latestTag = null; manualCheck = true; rerender(); checkUpdate(false); }
             });
         }
         addCard(uc, 8);
@@ -1306,7 +1397,11 @@ public class MainActivity extends Activity {
             if (sb.length() > 700) break;
         }
         String out = sb.toString();
-        if (out.length() > 700) out = out.substring(0, 700) + "…";
+        if (out.length() > 700) {
+            int cut = 700;
+            if (Character.isHighSurrogate(out.charAt(cut - 1))) cut--;
+            out = out.substring(0, cut) + "…";
+        }
         return out;
     }
 
@@ -1384,20 +1479,25 @@ public class MainActivity extends Activity {
     }
 
     void checkUpdate(final boolean silent) {
+        if (checking) return;
+        checking = true;
         new Thread(new Runnable() {
             public void run() {
+                java.net.HttpURLConnection c = null;
+                java.io.InputStream in = null;
                 try {
                     java.net.URL u = new java.net.URL("https://api.github.com/repos/mohamed8omara/clinics-app/releases/latest");
-                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) u.openConnection();
+                    c = (java.net.HttpURLConnection) u.openConnection();
                     c.setRequestProperty("Accept", "application/vnd.github+json");
                     c.setConnectTimeout(10000);
                     c.setReadTimeout(10000);
-                    java.io.InputStream in = c.getInputStream();
+                    int code = c.getResponseCode();
+                    if (code != 200) throw new java.io.IOException("HTTP " + code);
+                    in = c.getInputStream();
                     java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                     byte[] buf = new byte[4096];
                     int n;
                     while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-                    in.close();
                     JSONObject o = new JSONObject(new String(bo.toByteArray(), "UTF-8"));
                     String tag = o.optString("tag_name", "");
                     String apk = null;
@@ -1409,22 +1509,45 @@ public class MainActivity extends Activity {
                             break;
                         }
                     }
+                    if (tag.length() == 0) throw new java.io.IOException("رد غير مفهوم من GitHub");
+                    if (!tag.equals(latestTag)) {
+                        latestTag = tag;
+                        dlError = null;
+                        dlSavedTo = null;
+                        installStatus = null;
+                        dlPercent = -1;
+                    }
                     latestTag = tag;
                     latestApkUrl = apk;
                     latestNotes = o.optString("body", "");
                     updateChecked = true;
-                    runOnUiThread(new Runnable() { public void run() { rerender(); boolean m = manualCheck; manualCheck = false; maybeShowUpdateDialog(m); } });
-                } catch (Throwable t) {
+                    runOnUiThread(new Runnable() { public void run() { checking = false; rerender(); boolean m = manualCheck; manualCheck = false; maybeShowUpdateDialog(m); } });
+                } catch (final Throwable t) {
                     updateChecked = true;
+                    final boolean online = isOnline();
                     runOnUiThread(new Runnable() {
                         public void run() {
-                            if (!silent) Toast.makeText(MainActivity.this, "تعذر فحص التحديثات", Toast.LENGTH_SHORT).show();
+                            checking = false;
+                            if (!silent) Toast.makeText(MainActivity.this, online ? "تعذر فحص التحديثات، جرب تاني بعد شوية" : "مفيش اتصال بالنت", Toast.LENGTH_SHORT).show();
                             rerender();
                         }
                     });
+                } finally {
+                    try { if (in != null) in.close(); } catch (Throwable t) { }
+                    try { if (c != null) c.disconnect(); } catch (Throwable t) { }
                 }
             }
         }).start();
+    }
+
+    boolean isOnline() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     boolean sameSignature(String path) {
@@ -1447,7 +1570,9 @@ public class MainActivity extends Activity {
     }
 
     void downloadAndInstall() {
-        if (latestApkUrl == null) { Toast.makeText(this, "مفيش ملف تحديث", Toast.LENGTH_SHORT).show(); return; }
+        if (latestApkUrl == null) { Toast.makeText(this, "مفيش ملف تحديث — اعمل فحص تحديثات الأول", Toast.LENGTH_SHORT).show(); return; }
+        if (dlRunning) return;
+        dlRunning = true;
         dlPercent = 0;
         dlError = null;
         rerender();
@@ -1496,9 +1621,11 @@ public class MainActivity extends Activity {
                             installApk(out);
                         }
                     });
-                } catch (Throwable t) {
+                } catch (final Throwable t) {
+                    dlRunning = false;
                     dlPercent = -1;
-                    dlError = "التنزيل فشل: " + t.getClass().getSimpleName();
+                    final boolean online = isOnline();
+                    dlError = online ? ("التنزيل فشل (" + t.getClass().getSimpleName() + ") — جرب تاني") : "مفيش اتصال بالنت";
                     runOnUiThread(new Runnable() { public void run() { rerender(); } });
                 }
             }
@@ -1506,6 +1633,9 @@ public class MainActivity extends Activity {
     }
 
     void installApk(java.io.File f) {
+        if (installing) return;
+        installing = true;
+        dlRunning = false;
         installStatus = null;
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
@@ -1528,6 +1658,7 @@ public class MainActivity extends Activity {
                         }, "إلغاء", new Runnable() {
                             public void run() { pendingInstall = null; }
                         });
+                installing = false;
                 return;
             }
             // المسار الأساسي: PackageInstaller session (مش محتاج URI ولا صلاحيات ملفات)
@@ -1555,10 +1686,12 @@ public class MainActivity extends Activity {
                 ses.commit(cb.getIntentSender());
                 ses.close();
                 installStatus = "جاري التثبيت…";
+                installing = false;
                 rerender();
                 return;
             } catch (Throwable t1) {
                 installStatus = "PackageInstaller فشل: " + t1.getClass().getSimpleName() + " — بجرب طريقة تانية";
+                installing = false;
             }
             // مسار بديل: فتح المثبّت بالـintent على ملف داخل مجلد التطبيق
             try {
@@ -1577,11 +1710,13 @@ public class MainActivity extends Activity {
                 installStatus = "فتحت المثبّت بالطريقة التانية";
                 rerender();
             } catch (Throwable t2) {
+                installing = false;
                 installStatus = "التثبيت فشل: " + t2.getClass().getSimpleName() + ": " + t2.getMessage();
                 rerender();
                 Toast.makeText(this, "مقدرتش أفتح المثبّت: " + t2.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
             }
         } catch (Throwable t) {
+            installing = false;
             installStatus = "خطأ غير متوقع: " + t.getClass().getSimpleName();
             rerender();
         }
