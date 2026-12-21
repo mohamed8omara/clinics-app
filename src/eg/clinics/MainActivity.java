@@ -578,6 +578,49 @@ public class MainActivity extends Activity {
         }
     }
 
+    void addBookingCard(JSONObject bk) {
+        View v = card();
+        LinearLayout in = (LinearLayout) v;
+        String t = bk.optString("t", "الحجز المسبق");
+        in.addView(tv(t, 15, TEAL, true));
+        String start = bk.optString("start", "");
+        if (start.length() > 0) {
+            LinearLayout.LayoutParams sp = lp(-1, -2);
+            sp.setMargins(0, dp(8), 0, 0);
+            in.addView(tv("بدء الحجز: " + start, 14, INK, true), sp);
+        }
+        String days = bk.optString("days", "");
+        if (days.length() > 0) in.addView(tv(days, 12, TEXT2, false));
+        String hours = bk.optString("hours", "");
+        if (hours.length() > 0) in.addView(tv(hours, 13, TEAL, true));
+        JSONArray items = bk.optJSONArray("items");
+        if (items != null && items.length() > 0) {
+            LinearLayout.LayoutParams hp = lp(-1, -2);
+            hp.setMargins(0, dp(10), 0, 0);
+            in.addView(tv("جهّز البيانات دي قبل الاتصال", 13, TEXT2, true), hp);
+            for (int i = 0; i < items.length(); i++) {
+                String it = items.optString(i, "");
+                if (it.length() == 0) continue;
+                in.addView(tv("— " + it, 12, TEXT2, false));
+            }
+        }
+        String firstT = bk.optString("firstT", "");
+        String first = bk.optString("first", "");
+        if (first.length() > 0) {
+            LinearLayout.LayoutParams fp2 = lp(-1, -2);
+            fp2.setMargins(0, dp(10), 0, 0);
+            in.addView(tv(firstT.length() > 0 ? firstT : "أول مرة (تسجيل)", 13, TEXT2, true), fp2);
+            in.addView(tv(first, 12, TEXT2, false));
+        }
+        String nt = bk.optString("note", "");
+        if (nt.length() > 0) {
+            LinearLayout.LayoutParams np = lp(-1, -2);
+            np.setMargins(0, dp(10), 0, 0);
+            in.addView(tv(nt, 12, 0xFFB45309, true), np);
+        }
+        addCard(v, 8);
+    }
+
     void addPhoneBlock(LinearLayout parent, JSONArray ph) {
         parent.addView(tv("أرقام التواصل والحجز", 13, TEXT2, true), lp(-1, -2));
         if (ph == null || ph.length() == 0) {
@@ -753,6 +796,9 @@ public class MainActivity extends Activity {
             });
         }
         addCard(head, 8);
+
+        JSONObject bk = h.optJSONObject("book");
+        if (bk != null) addBookingCard(bk);
 
         JSONArray cs = h.optJSONArray("c");
         if (cs == null || cs.length() == 0) {
