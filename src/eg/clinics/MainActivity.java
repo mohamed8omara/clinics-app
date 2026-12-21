@@ -590,6 +590,14 @@ public class MainActivity extends Activity {
         addCard(btns, 8);
         sh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { shareTable(); } });
         pr.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { printTable(); } });
+        TextView imgBtn = pill("صورة الجدول الأصلي");
+        addCard(imgBtn, 8);
+        imgBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            JSONObject hh = hospitals.optJSONObject(tableSel);
+            JSONArray pg = hh == null ? null : hh.optJSONArray("p");
+            if (pg != null && pg.length() > 0) showImage(pg.optInt(0));
+            else Toast.makeText(MainActivity.this, "مفيش صورة للجدول", Toast.LENGTH_SHORT).show();
+        } });
 
         JSONObject h = hospitals.optJSONObject(tableSel);
         if (h == null) return;
@@ -619,6 +627,90 @@ public class MainActivity extends Activity {
             ((LinearLayout) nc).addView(tv(note, 12, 0xFF4A4A5A, false));
             addCard(nc, 8);
         }
+        contactCard();
+    }
+
+    void contactCard() {
+        View c = card();
+        LinearLayout cl = (LinearLayout) c;
+        cl.addView(tv("الإبلاغ عن مشكلة أو تعديل", 15, INK, true), lp(-1, -2));
+        cl.addView(tv("لو لقيت معلومة غلط أو عيادة ناقصة، بلّغ.", 12, 0xFF4A4A5A, false), lp(-1, -2));
+        addLink(cl, "إيميل", "mohamed8omara@gmail.com", "mailto:mohamed8omara@gmail.com");
+        addLink(cl, "فيسبوك", "facebook.com/mohamed8omara", "https://www.facebook.com/mohamed8omara");
+        addLink(cl, "واتساب", "wa.me/mohamed8omara", "https://wa.me/mohamed8omara");
+        addLink(cl, "تليجرام", "t.me/JustOmara", "https://t.me/JustOmara");
+        TextView btn = pill("بلّغ عن مشكلة");
+        LinearLayout.LayoutParams bp = lp(-1, dp(44));
+        bp.setMargins(0, dp(12), 0, 0);
+        cl.addView(btn, bp);
+        btn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reportDialog(); } });
+        addCard(c, 8);
+    }
+
+    void addLink(LinearLayout parent, String label, String shown, final String url) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        row.addView(tv(label, 13, 0xFF4A4A5A, true), lp(dp(72), -2));
+        row.addView(tv(shown, 13, TEAL, false), lp(0, -2, 1));
+        LinearLayout.LayoutParams rp = lp(-1, -2);
+        rp.setMargins(0, dp(8), 0, 0);
+        parent.addView(row, rp);
+        row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { openUrl(url); } });
+    }
+
+    void openUrl(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
+        catch (Throwable t) { Toast.makeText(this, "مفيش تطبيق يفتح اللينك", Toast.LENGTH_SHORT).show(); }
+    }
+
+    String ver() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName + " (" + pi.versionCode + ")";
+        } catch (Throwable t) { return ""; }
+    }
+
+    String reportBody() {
+        JSONObject h = hospitals.optJSONObject(tableSel);
+        String hn = h == null ? "" : h.optString("n");
+        return "مشكلة/تعديل في تطبيق عيادات المستشفيات\nالإصدار: " + ver() + "\nالمستشفى: " + hn + "\n\nالوصف: ";
+    }
+
+    void copyAndToast(String body) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("report", body));
+            Toast.makeText(this, "النص اتنسخ، الصقه في المحادثة", Toast.LENGTH_LONG).show();
+        } catch (Throwable t) { }
+    }
+
+    void reportDialog() {
+        final String body = reportBody();
+        final String enc = android.net.Uri.encode(body);
+        String[] items = {"إيميل", "واتساب", "تليجرام"};
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("بلّغ عن مشكلة")
+            .setItems(items, new android.content.DialogInterface.OnClickListener() {
+                public void onClick(android.content.DialogInterface d, int which) {
+                    if (which == 0) {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:mohamed8omara@gmail.com?subject=" + android.net.Uri.encode("تطبيق عيادات المستشفيات") + "&body=" + enc));
+                            startActivity(i);
+                        } catch (Throwable t) { copyAndToast(body); }
+                    } else if (which == 1) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/mohamed8omara?text=" + enc)));
+                        } catch (Throwable t) { copyAndToast(body); }
+                    } else {
+                        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/JustOmara"))); }
+                        catch (Throwable t) { }
+                        copyAndToast(body);
+                    }
+                }
+            })
+            .setNegativeButton("إلغاء", null)
+            .show();
     }
 
     String tableText() {
