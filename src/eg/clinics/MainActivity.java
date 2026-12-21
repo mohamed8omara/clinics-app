@@ -59,6 +59,8 @@ public class MainActivity extends Activity {
     static boolean updateChecked = false;
     int dlPercent = -1;
     String dlError = null;
+    String dlSavedTo = null;
+    boolean manualCheck = false;
 
     JSONArray hospitals;
     JSONArray days;
@@ -215,7 +217,7 @@ public class MainActivity extends Activity {
             public void onClick(View v) { mode = 2; openHospital = null; rerender(); }
         });
         rerender();
-        checkUpdate(true);
+        maybeDailyUpdateCheck();
     }
 
     // ---------- helpers ----------
@@ -908,6 +910,10 @@ public class MainActivity extends Activity {
     }
 
     static final String[][] CHANGELOG = {
+        {"1.9.5", "رسالة «متوفر تحديث» أول ما تفتح التطبيق (فحص مرة كل يوم) برقم الإصدار والتغييرات، والملف بيتحفظ في Downloads ويتأكد من التوقيع قبل التثبيت."},
+        {"1.9.4", "targetSdk 35 و compileSdk 35 + توقيع v1/v2/v3 (إصلاح حظر Play Protect)."},
+        {"1.9.3", "مستشفى كارما ١ (١٣ عيادة) وأيقونة جديدة تقويم + نبض على كحلي."},
+        {"1.9.2", "أيقونة الهلال الأحمر (اتشالت بعد كده)."},
         {"1.7", "إعدادات جديدة: ثيمات ليل ونهار وحسب النظام، تحديث النسخة من GitHub مع التحقق من التوقيع، سجل التحديث، ونقل قسم الإبلاغ عن المشاكل للإعدادات."},
         {"1.6.1", "تصحيح اسم «كارما ٢» إلى «بالعاصمة»."},
         {"1.6", "قسم الإبلاغ عن مشكلة أو تعديل، وزرار صورة الجدول الأصلي في تاب الجدول."},
@@ -1013,6 +1019,7 @@ public class MainActivity extends Activity {
             TextView st = tv("إصدار جديد متاح: " + latestTag, 13, BADGE_TX, true);
             st.setGravity(Gravity.CENTER);
             ul.addView(st, lp(-1, -2));
+            if (dlSavedTo != null) ul.addView(tv("اتحفظ الملف في " + dlSavedTo, 11, TEXT2, false), lp(-1, -2));
             if (dlError != null) {
                 TextView er = tv(dlError, 12, 0xFFDC2626, false);
                 er.setGravity(Gravity.CENTER);
@@ -1033,7 +1040,7 @@ public class MainActivity extends Activity {
             cp2.setMargins(0, dp(10), 0, 0);
             ul.addView(chk, cp2);
             chk.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { updateChecked = false; latestTag = null; rerender(); checkUpdate(false); }
+                public void onClick(View v) { updateChecked = false; latestTag = null; manualCheck = true; rerender(); checkUpdate(false); }
             });
         }
         addCard(uc, 8);
@@ -1109,6 +1116,119 @@ public class MainActivity extends Activity {
         }
     }
 
+    void maybeDailyUpdateCheck() {
+        try {
+            SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
+            String today = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date());
+            if (today.equals(p.getString("updateCheckDay", ""))) return;
+            p.edit().putString("updateCheckDay", today).apply();
+            checkUpdate(true);
+        } catch (Throwable t) { }
+    }
+
+    String plainNotes(String raw) {
+        if (raw == null) return "";
+        StringBuilder sb = new StringBuilder();
+        String[] lines = raw.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String l = lines[i].trim();
+            if (l.length() == 0) continue;
+            if (l.startsWith("#") || l.startsWith("|") || l.startsWith(">")) continue;
+            while (l.startsWith("- ") || l.startsWith("* ")) l = l.substring(2);
+            l = l.replace("**", "").replace("`", "");
+            if (l.length() == 0) continue;
+            if (sb.length() > 0) sb.append("\n");
+            sb.append("• ").append(l);
+            if (sb.length() > 700) break;
+        }
+        String out = sb.toString();
+        if (out.length() > 700) out = out.substring(0, 700) + "…";
+        return out;
+    }
+
+    void maybeShowUpdateDialog(final boolean manual) {
+        try {
+            if (!hasUpdate()) {
+                if (manual) Toast.makeText(this, "أنت على أحدث إصدار", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
+            if (!manual && latestTag != null && latestTag.equals(p.getString("dismissedVersion", ""))) return;
+            showUpdateDialog();
+        } catch (Throwable t) { }
+    }
+
+    void showUpdateDialog() {
+        try {
+            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+            b.setTitle("متوفر تحديث جديد");
+            StringBuilder m = new StringBuilder();
+            m.append("الإصدار الجديد: ").append(latestTag).append("\n");
+            m.append("الإصدار الحالي: ").append(curVersion()).append(" (").append(verCode()).append(")\n");
+            String notes = plainNotes(latestNotes);
+            if (notes.length() > 0) m.append("\n").append(notes);
+            b.setMessage(m.toString());
+            b.setPositiveButton("تحديث", new android.content.DialogInterface.OnClickListener() {
+                public void onClick(android.content.DialogInterface d, int w) {
+                    d.dismiss();
+                    if (mode != 3) { mode = 3; rerender(); }
+                    downloadAndInstall();
+                }
+            });
+            b.setNegativeButton("لاحقاً", new android.content.DialogInterface.OnClickListener() {
+                public void onClick(android.content.DialogInterface d, int w) {
+                    if (latestTag != null) {
+                        getSharedPreferences("settings", MODE_PRIVATE).edit().putString("dismissedVersion", latestTag).apply();
+                    }
+                    d.dismiss();
+                }
+            });
+            android.app.AlertDialog ad = b.create();
+            ad.show();
+        } catch (Throwable t) { }
+    }
+
+    static void copyFile(java.io.File src, java.io.OutputStream os) throws Exception {
+        java.io.FileInputStream fi = new java.io.FileInputStream(src);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = fi.read(buf)) > 0) os.write(buf, 0, n);
+        fi.close();
+    }
+
+    String saveToDownloads(java.io.File src) {
+        try {
+            String ver = latestTag == null ? curVersion() : latestTag.replace("v", "");
+            String name = "clinics-" + ver + ".apk";
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive");
+                cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) return null;
+                java.io.OutputStream os = getContentResolver().openOutputStream(uri);
+                copyFile(src, os);
+                os.close();
+                android.content.ContentValues done = new android.content.ContentValues();
+                done.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                getContentResolver().update(uri, done, null, null);
+                return "Downloads/" + name;
+            }
+            java.io.File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) return null;
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File dst = new java.io.File(dir, name);
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(dst);
+            copyFile(src, fo);
+            fo.close();
+            return dst.getAbsolutePath();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     void checkUpdate(final boolean silent) {
         new Thread(new Runnable() {
             public void run() {
@@ -1139,7 +1259,7 @@ public class MainActivity extends Activity {
                     latestApkUrl = apk;
                     latestNotes = o.optString("body", "");
                     updateChecked = true;
-                    runOnUiThread(new Runnable() { public void run() { rerender(); } });
+                    runOnUiThread(new Runnable() { public void run() { rerender(); boolean m = manualCheck; manualCheck = false; maybeShowUpdateDialog(m); } });
                 } catch (Throwable t) {
                     updateChecked = true;
                     runOnUiThread(new Runnable() {
@@ -1156,6 +1276,15 @@ public class MainActivity extends Activity {
     boolean sameSignature(String path) {
         try {
             android.content.pm.PackageManager pm = getPackageManager();
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.PackageInfo c28 = pm.getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                android.content.pm.PackageInfo n28 = pm.getPackageArchiveInfo(path, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                if (n28 == null || n28.signingInfo == null || c28.signingInfo == null) return false;
+                android.content.pm.Signature[] sa = c28.signingInfo.getApkContentsSigners();
+                android.content.pm.Signature[] sb = n28.signingInfo.getApkContentsSigners();
+                if (sa == null || sb == null || sa.length == 0 || sb.length == 0) return false;
+                return java.util.Arrays.equals(sa[0].toByteArray(), sb[0].toByteArray());
+            }
             android.content.pm.PackageInfo cur = pm.getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
             android.content.pm.PackageInfo nw = pm.getPackageArchiveInfo(path, android.content.pm.PackageManager.GET_SIGNATURES);
             if (nw == null || nw.signatures == null || cur.signatures == null) return false;
@@ -1205,6 +1334,7 @@ public class MainActivity extends Activity {
                         runOnUiThread(new Runnable() { public void run() { rerender(); } });
                         return;
                     }
+                    dlSavedTo = saveToDownloads(out);
                     dlPercent = 100;
                     runOnUiThread(new Runnable() {
                         public void run() {
@@ -1223,6 +1353,13 @@ public class MainActivity extends Activity {
 
     void installApk(java.io.File f) {
         try {
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                Toast.makeText(this, "اسمح للتطبيق إنه يثبّت تطبيقات، وبعدين اضغط «تنزيل وتثبيت» تاني", Toast.LENGTH_LONG).show();
+                Intent s2 = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                s2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(s2);
+                return;
+            }
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(Uri.parse("content://eg.clinics.apk/update.apk"), "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
