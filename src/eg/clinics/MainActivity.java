@@ -96,6 +96,13 @@ public class MainActivity extends Activity {
         TEAL = p[6]; TEAL_L = p[7]; GREEN = p[8]; CHIP_OFF = p[9]; BADGE_BG = p[10]; BADGE_TX = p[11]; CELL_ON = p[12];
         CHIP_ON_TX = p[13]; HEADER_FROM = p[14]; HEADER_TO = p[15]; STRIPE = p[16];
         GREY = BORDER;
+        try {
+            getWindow().setStatusBarColor(HEADER_FROM);
+            getWindow().setNavigationBarColor(BG);
+            int fl = getWindow().getDecorView().getSystemUiVisibility();
+            fl = dark ? (fl & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (fl | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            getWindow().getDecorView().setSystemUiVisibility(fl);
+        } catch (Throwable t) { }
     }
 
     @Override
@@ -188,11 +195,11 @@ public class MainActivity extends Activity {
         search.setTextSize(15);
         search.setSingleLine(true);
         GradientDrawable sg = new GradientDrawable();
-        sg.setColor(CARD);
-        sg.setCornerRadius(dp(12));
-        sg.setStroke(dp(1), BORDER);
+        sg.setColor(CHIP_OFF);
+        sg.setCornerRadius(dp(M3_RADIUS_SEARCH));
         search.setBackground(sg);
-        search.setPadding(dp(12), dp(8), dp(12), dp(8));
+        search.setPadding(dp(18), dp(14), dp(18), dp(14));
+        search.setHintTextColor(TEXT2);
         LinearLayout.LayoutParams sp = lp(-1, -2);
         sp.setMargins(dp(10), dp(10), dp(10), dp(6));
         root.addView(search, sp);
@@ -259,14 +266,16 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(t, lp(-1, 0, 1));
-        col.addView(ind, lp(-1, dp(3)));
+        LinearLayout.LayoutParams ip = lp(-1, dp(3));
+        ip.setMargins(dp(20), 0, dp(20), dp(1));
+        col.addView(ind, ip);
         return col;
     }
 
     void tabStyle(TextView t, View ind, boolean active) {
         t.setTextColor(active ? TEAL : TEXT3);
         t.setTypeface(null, Typeface.BOLD);
-        ind.setBackgroundColor(active ? GREEN : 0x00000000);
+        ind.setBackground(active ? m3Bg(GREEN, 2) : null);
     }
 
     TextView badge(String s) {
@@ -287,9 +296,9 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable();
-        c.setBackground(new CardDrawable(dp(18), CARD, BORDER, STRIPE, dp(4)));
-        c.setElevation(dp(4));
-        c.setPadding(dp(18), dp(16), dp(18), dp(16));
+        c.setBackground(new CardDrawable(dp(M3_RADIUS_CARD), CARD, BORDER, STRIPE, dp(4)));
+        c.setElevation(dp(1));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
         return c;
     }
 
@@ -559,9 +568,12 @@ public class MainActivity extends Activity {
 
     void showImage(int page) {
         Dialog dg = new Dialog(this);
+        dg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(Color.WHITE);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setBackground(m3Bg(CARD, M3_RADIUS_DLG));
+        box.setPadding(dp(6), dp(6), dp(6), dp(6));
         TextView t = tv("صفحة " + page + " من الجدول الأصلي", 15, TEAL, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(12), 0, dp(12));
@@ -580,22 +592,152 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(iv, lp(-1, -2));
         box.addView(sv, lp(-1, 0, 1));
-        TextView close = tv("إغلاق", 14, Color.WHITE, true);
+        TextView close = tv("إغلاق", 14, CHIP_ON_TX, true);
         close.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(TEAL);
-        close.setBackground(g);
+        close.setBackground(m3Bg(TEAL, M3_RADIUS_BTN));
         close.setPadding(0, dp(12), 0, dp(12));
-        box.addView(close, lp(-1, -2));
+        LinearLayout.LayoutParams clp = lp(-1, -2);
+        clp.setMargins(dp(10), dp(8), dp(10), dp(10));
+        box.addView(close, clp);
         dg.setContentView(box);
         dg.setOnShowListener(null);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { dg.dismiss(); }
         });
         dg.show();
-        dg.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        android.view.Window dw = dg.getWindow();
+        if (dw != null) {
+            dw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            dw.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.94f), (int) (getResources().getDisplayMetrics().heightPixels * 0.88f));
+        }
     }
 
+
+    // ---------- Material 3 components ----------
+    static final int M3_RADIUS_DLG = 28, M3_RADIUS_CARD = 12, M3_RADIUS_BTN = 20, M3_RADIUS_SEARCH = 28;
+
+    GradientDrawable m3Bg(int color, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    TextView m3TextButton(String label) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(14);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setTextColor(TEAL);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(18), dp(10), dp(18), dp(10));
+        t.setBackground(m3Bg(TEAL_L, M3_RADIUS_BTN));
+        return t;
+    }
+
+    Dialog m3Dialog(String title, String msg, String posLabel, final Runnable pos, String negLabel, final Runnable neg) {
+        Dialog d = new Dialog(this);
+        try {
+            d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            box.setBackground(m3Bg(CARD, M3_RADIUS_DLG));
+            box.setPadding(dp(24), dp(24), dp(24), dp(14));
+            if (title != null && title.length() > 0) {
+                TextView t = tv(title, 20, INK, true);
+                box.addView(t, lp(-1, -2));
+            }
+            if (msg != null && msg.length() > 0) {
+                TextView m = tv(msg, 14, TEXT2, false);
+                m.setPadding(0, dp(14), 0, dp(4));
+                m.setLineSpacing(dp(4), 1f);
+                box.addView(m, lp(-1, -2));
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(18), 0, 0);
+            View spacer = new View(this);
+            row.addView(spacer, lp(0, dp(1), 1));
+            if (negLabel != null) {
+                TextView nb = m3TextButton(negLabel);
+                nb.setTextColor(TEXT2);
+                nb.setBackground(m3Bg(CHIP_OFF, M3_RADIUS_BTN));
+                nb.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) { d.dismiss(); if (neg != null) neg.run(); }
+                });
+                LinearLayout.LayoutParams np = lp(-2, -2);
+                np.setMargins(dp(8), 0, 0, 0);
+                row.addView(nb, np);
+            }
+            if (posLabel != null) {
+                TextView pb = m3TextButton(posLabel);
+                pb.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) { d.dismiss(); if (pos != null) pos.run(); }
+                });
+                row.addView(pb, lp(-2, -2));
+            }
+            box.addView(row, lp(-1, -2));
+            d.setContentView(box);
+            d.show();
+            android.view.Window w = d.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+                w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.92f), ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        } catch (Throwable t) {
+            Toast.makeText(this, "تعذر فتح الرسالة", Toast.LENGTH_SHORT).show();
+        }
+        return d;
+    }
+
+    Dialog m3Sheet(String title, String[] items, final android.content.DialogInterface.OnClickListener onClick) {
+        Dialog d = new Dialog(this);
+        try {
+            d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            box.setBackground(m3Bg(CARD, M3_RADIUS_DLG));
+            box.setPadding(0, dp(8), 0, dp(10));
+            TextView t = tv(title, 18, INK, true);
+            t.setPadding(dp(24), dp(18), dp(24), dp(10));
+            box.addView(t, lp(-1, -2));
+            for (int i = 0; i < items.length; i++) {
+                final int which = i;
+                TextView it = tv(items[i], 15, INK, false);
+                it.setGravity(Gravity.CENTER_VERTICAL);
+                it.setPadding(dp(24), dp(16), dp(24), dp(16));
+                it.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) { d.dismiss(); if (onClick != null) onClick.onClick(null, which); }
+                });
+                box.addView(it, lp(-1, -2));
+                View sep = new View(this);
+                sep.setBackgroundColor(BORDER);
+                LinearLayout.LayoutParams sp2 = lp(-1, dp(1));
+                sp2.setMargins(dp(16), 0, dp(16), 0);
+                box.addView(sep, sp2);
+            }
+            TextView cancel = m3TextButton("إلغاء");
+            cancel.setTextColor(TEXT2);
+            cancel.setBackground(m3Bg(CHIP_OFF, M3_RADIUS_BTN));
+            cancel.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); } });
+            LinearLayout.LayoutParams cp3 = lp(-2, -2);
+            cp3.setMargins(0, dp(12), dp(20), 0);
+            cp3.gravity = Gravity.END;
+            box.addView(cancel, cp3);
+            d.setContentView(box);
+            d.show();
+            android.view.Window w = d.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+                w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.92f), ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        } catch (Throwable t) { }
+        return d;
+    }
 
     int totalClinics() {
         int n = 0;
@@ -616,8 +758,9 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
         g.setColor(TEAL);
-        g.setCornerRadius(dp(8));
+        g.setCornerRadius(dp(M3_RADIUS_BTN));
         t.setBackground(g);
+        t.setPadding(dp(20), dp(10), dp(20), dp(10));
         return t;
     }
 
@@ -815,28 +958,24 @@ public class MainActivity extends Activity {
         final String body = reportBody();
         final String enc = android.net.Uri.encode(body);
         String[] items = {"إيميل", "واتساب", "تليجرام"};
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("بلّغ عن مشكلة")
-            .setItems(items, new android.content.DialogInterface.OnClickListener() {
-                public void onClick(android.content.DialogInterface d, int which) {
-                    if (which == 0) {
-                        try {
-                            Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:mohamed8omara@gmail.com?subject=" + android.net.Uri.encode("تطبيق عيادات المستشفيات") + "&body=" + enc));
-                            startActivity(i);
-                        } catch (Throwable t) { copyAndToast(body); }
-                    } else if (which == 1) {
-                        try {
-                            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/mohamed8omara?text=" + enc)));
-                        } catch (Throwable t) { copyAndToast(body); }
-                    } else {
-                        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/JustOmara"))); }
-                        catch (Throwable t) { }
-                        copyAndToast(body);
-                    }
+        m3Sheet("بلّغ عن مشكلة", items, new android.content.DialogInterface.OnClickListener() {
+            public void onClick(android.content.DialogInterface d, int which) {
+                if (which == 0) {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:mohamed8omara@gmail.com?subject=" + android.net.Uri.encode("تطبيق عيادات المستشفيات") + "&body=" + enc));
+                        startActivity(i);
+                    } catch (Throwable t) { copyAndToast(body); }
+                } else if (which == 1) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/mohamed8omara?text=" + enc)));
+                    } catch (Throwable t) { copyAndToast(body); }
+                } else {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/JustOmara"))); }
+                    catch (Throwable t) { }
+                    copyAndToast(body);
                 }
-            })
-            .setNegativeButton("إلغاء", null)
-            .show();
+            }
+        });
     }
 
     String tableText() {
@@ -927,6 +1066,7 @@ public class MainActivity extends Activity {
     }
 
     static final String[][] CHANGELOG = {
+        {"1.9.7", "تصميم Material 3: ديالوجات موحّدة بشكل M3 بدل ستايل أندرويد القديم، كروت وأزرار وتبويبات وشريط بحث على نظام M3، ورقم الإصدار في الإعدادات بقى ديناميك من التطبيق."},
         {"1.9.6", "إصلاح التثبيت: التحديث بقى بيتثبت بـPackageInstaller، ولو محتاج إذن التثبيت بيطلبه ويكمّل لوحده، وأي خطأ بيظهر في الإعدادات بدل ما يتخفى."},
         {"1.9.5", "رسالة «متوفر تحديث» أول ما تفتح التطبيق (فحص مرة كل يوم) برقم الإصدار والتغييرات، والملف بيتحفظ في Downloads ويتأكد من التوقيع قبل التثبيت."},
         {"1.9.4", "targetSdk 35 و compileSdk 35 + توقيع v1/v2/v3 (إصلاح حظر Play Protect)."},
@@ -986,6 +1126,7 @@ public class MainActivity extends Activity {
         });
         hl.addView(back, lp(-1, -2));
         hl.addView(tv("الإعدادات", 20, INK, true), lp(-1, -2));
+        hl.addView(tv("الإصدار " + curVersion() + " (" + verCode() + ")", 12, TEXT2, false), lp(-1, -2));
 
         View tc = card();
         LinearLayout tl = (LinearLayout) tc;
@@ -1182,33 +1323,23 @@ public class MainActivity extends Activity {
     }
 
     void showUpdateDialog() {
-        try {
-            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-            b.setTitle("متوفر تحديث جديد");
-            StringBuilder m = new StringBuilder();
-            m.append("الإصدار الجديد: ").append(latestTag).append("\n");
-            m.append("الإصدار الحالي: ").append(curVersion()).append(" (").append(verCode()).append(")\n");
-            String notes = plainNotes(latestNotes);
-            if (notes.length() > 0) m.append("\n").append(notes);
-            b.setMessage(m.toString());
-            b.setPositiveButton("تحديث", new android.content.DialogInterface.OnClickListener() {
-                public void onClick(android.content.DialogInterface d, int w) {
-                    d.dismiss();
-                    if (mode != 3) { mode = 3; rerender(); }
-                    downloadAndInstall();
+        StringBuilder m = new StringBuilder();
+        m.append("الإصدار الجديد: ").append(latestTag).append("\n");
+        m.append("الإصدار الحالي: ").append(curVersion()).append(" (").append(verCode()).append(")\n");
+        String notes = plainNotes(latestNotes);
+        if (notes.length() > 0) m.append("\n").append(notes);
+        m3Dialog("متوفر تحديث جديد", m.toString(), "تحديث", new Runnable() {
+            public void run() {
+                if (mode != 3) { mode = 3; rerender(); }
+                downloadAndInstall();
+            }
+        }, "لاحقاً", new Runnable() {
+            public void run() {
+                if (latestTag != null) {
+                    getSharedPreferences("settings", MODE_PRIVATE).edit().putString("dismissedVersion", latestTag).apply();
                 }
-            });
-            b.setNegativeButton("لاحقاً", new android.content.DialogInterface.OnClickListener() {
-                public void onClick(android.content.DialogInterface d, int w) {
-                    if (latestTag != null) {
-                        getSharedPreferences("settings", MODE_PRIVATE).edit().putString("dismissedVersion", latestTag).apply();
-                    }
-                    d.dismiss();
-                }
-            });
-            android.app.AlertDialog ad = b.create();
-            ad.show();
-        } catch (Throwable t) { }
+            }
+        });
     }
 
     static void copyFile(java.io.File src, java.io.OutputStream os) throws Exception {
@@ -1381,28 +1512,22 @@ public class MainActivity extends Activity {
                 pendingInstall = f.getAbsolutePath();
                 installStatus = "مستني إذن تثبيت التطبيقات";
                 rerender();
-                try {
-                    android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-                    b.setTitle("محتاج إذن التثبيت");
-                    b.setMessage("عشان التطبيق يثبّت التحديث، لازم تسمح له بـ«تثبيت تطبيقات غير معروفة». هيفتحلك شاشة الإذن دلوقتي، وبعد ما تسمح وترجع التطبيق هيكمّل التثبيت لوحده.");
-                    b.setPositiveButton("افتح الإذن", new android.content.DialogInterface.OnClickListener() {
-                        public void onClick(android.content.DialogInterface d, int w) {
-                            d.dismiss();
-                            try {
-                                Intent s2 = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
-                                s2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                startActivity(s2);
-                            } catch (Throwable t) {
-                                installStatus = "مقدرتش أفتح شاشة الإذن: " + t.getClass().getSimpleName();
-                                rerender();
+                m3Dialog("محتاج إذن التثبيت",
+                        "عشان التطبيق يثبّت التحديث، لازم تسمح له بـ«تثبيت تطبيقات غير معروفة». هيفتحلك شاشة الإذن دلوقتي، وبعد ما تسمح وترجع التطبيق هيكمّل التثبيت لوحده.",
+                        "افتح الإذن", new Runnable() {
+                            public void run() {
+                                try {
+                                    Intent s2 = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                                    s2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    startActivity(s2);
+                                } catch (Throwable t) {
+                                    installStatus = "مقدرتش أفتح شاشة الإذن: " + t.getClass().getSimpleName();
+                                    rerender();
+                                }
                             }
-                        }
-                    });
-                    b.setNegativeButton("إلغاء", new android.content.DialogInterface.OnClickListener() {
-                        public void onClick(android.content.DialogInterface d, int w) { pendingInstall = null; d.dismiss(); }
-                    });
-                    b.show();
-                } catch (Throwable t) { }
+                        }, "إلغاء", new Runnable() {
+                            public void run() { pendingInstall = null; }
+                        });
                 return;
             }
             // المسار الأساسي: PackageInstaller session (مش محتاج URI ولا صلاحيات ملفات)
