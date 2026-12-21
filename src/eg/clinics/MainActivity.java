@@ -61,6 +61,9 @@ public class MainActivity extends Activity {
     String dlError = null;
     String dlSavedTo = null;
     boolean manualCheck = false;
+    static String installStatus = null;
+    static java.io.File installSrc = null;
+    String pendingInstall = null;
 
     JSONArray hospitals;
     JSONArray days;
@@ -218,6 +221,20 @@ public class MainActivity extends Activity {
         });
         rerender();
         maybeDailyUpdateCheck();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try {
+            if (pendingInstall != null && android.os.Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) {
+                String path = pendingInstall;
+                pendingInstall = null;
+                installApk(new java.io.File(path));
+            } else if (mode == 3 && installStatus != null) {
+                rerender();
+            }
+        } catch (Throwable t) { }
     }
 
     // ---------- helpers ----------
@@ -910,6 +927,7 @@ public class MainActivity extends Activity {
     }
 
     static final String[][] CHANGELOG = {
+        {"1.9.6", "إصلاح التثبيت: التحديث بقى بيتثبت بـPackageInstaller، ولو محتاج إذن التثبيت بيطلبه ويكمّل لوحده، وأي خطأ بيظهر في الإعدادات بدل ما يتخفى."},
         {"1.9.5", "رسالة «متوفر تحديث» أول ما تفتح التطبيق (فحص مرة كل يوم) برقم الإصدار والتغييرات، والملف بيتحفظ في Downloads ويتأكد من التوقيع قبل التثبيت."},
         {"1.9.4", "targetSdk 35 و compileSdk 35 + توقيع v1/v2/v3 (إصلاح حظر Play Protect)."},
         {"1.9.3", "مستشفى كارما ١ (١٣ عيادة) وأيقونة جديدة تقويم + نبض على كحلي."},
@@ -1020,6 +1038,11 @@ public class MainActivity extends Activity {
             st.setGravity(Gravity.CENTER);
             ul.addView(st, lp(-1, -2));
             if (dlSavedTo != null) ul.addView(tv("اتحفظ الملف في " + dlSavedTo, 11, TEXT2, false), lp(-1, -2));
+            if (installStatus != null) {
+                TextView ins = tv(installStatus, 12, installStatus.startsWith("التثبيت فشل") || installStatus.startsWith("خطأ") || installStatus.startsWith("مقدرتش") ? 0xFFDC2626 : TEAL, false);
+                ins.setPadding(0, dp(6), 0, 0);
+                ul.addView(ins, lp(-1, -2));
+            }
             if (dlError != null) {
                 TextView er = tv(dlError, 12, 0xFFDC2626, false);
                 er.setGravity(Gravity.CENTER);
@@ -1352,20 +1375,90 @@ public class MainActivity extends Activity {
     }
 
     void installApk(java.io.File f) {
+        installStatus = null;
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-                Toast.makeText(this, "اسمح للتطبيق إنه يثبّت تطبيقات، وبعدين اضغط «تنزيل وتثبيت» تاني", Toast.LENGTH_LONG).show();
-                Intent s2 = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
-                s2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(s2);
+                pendingInstall = f.getAbsolutePath();
+                installStatus = "مستني إذن تثبيت التطبيقات";
+                rerender();
+                try {
+                    android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+                    b.setTitle("محتاج إذن التثبيت");
+                    b.setMessage("عشان التطبيق يثبّت التحديث، لازم تسمح له بـ«تثبيت تطبيقات غير معروفة». هيفتحلك شاشة الإذن دلوقتي، وبعد ما تسمح وترجع التطبيق هيكمّل التثبيت لوحده.");
+                    b.setPositiveButton("افتح الإذن", new android.content.DialogInterface.OnClickListener() {
+                        public void onClick(android.content.DialogInterface d, int w) {
+                            d.dismiss();
+                            try {
+                                Intent s2 = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                                s2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(s2);
+                            } catch (Throwable t) {
+                                installStatus = "مقدرتش أفتح شاشة الإذن: " + t.getClass().getSimpleName();
+                                rerender();
+                            }
+                        }
+                    });
+                    b.setNegativeButton("إلغاء", new android.content.DialogInterface.OnClickListener() {
+                        public void onClick(android.content.DialogInterface d, int w) { pendingInstall = null; d.dismiss(); }
+                    });
+                    b.show();
+                } catch (Throwable t) { }
                 return;
             }
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(Uri.parse("content://eg.clinics.apk/update.apk"), "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
+            // المسار الأساسي: PackageInstaller session (مش محتاج URI ولا صلاحيات ملفات)
+            try {
+                android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
+                android.content.pm.PackageInstaller.SessionParams sp =
+                        new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                int sid = pi.createSession(sp);
+                android.content.pm.PackageInstaller.Session ses = pi.openSession(sid);
+                java.io.OutputStream os;
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    os = ses.openWrite("base.apk", 0, f.length());
+                } else {
+                    java.lang.reflect.Method m = android.content.pm.PackageInstaller.Session.class.getMethod("openWrite", String.class);
+                    os = (java.io.OutputStream) m.invoke(ses, "base.apk");
+                }
+                copyFile(f, os);
+                ses.fsync(os);
+                os.close();
+                Intent res = new Intent(this, InstallReceiver.class);
+                res.setAction(InstallReceiver.ACTION_RESULT);
+                int pflags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+                if (android.os.Build.VERSION.SDK_INT >= 31) pflags |= android.app.PendingIntent.FLAG_MUTABLE;
+                android.app.PendingIntent cb = android.app.PendingIntent.getBroadcast(this, sid, res, pflags);
+                ses.commit(cb.getIntentSender());
+                ses.close();
+                installStatus = "جاري التثبيت…";
+                rerender();
+                return;
+            } catch (Throwable t1) {
+                installStatus = "PackageInstaller فشل: " + t1.getClass().getSimpleName() + " — بجرب طريقة تانية";
+            }
+            // مسار بديل: فتح المثبّت بالـintent على ملف داخل مجلد التطبيق
+            try {
+                java.io.File dir = getExternalFilesDir("updates");
+                if (dir == null) dir = getFilesDir();
+                if (!dir.exists()) dir.mkdirs();
+                java.io.File dst = new java.io.File(dir, "update.apk");
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(dst);
+                copyFile(f, fo);
+                fo.close();
+                installSrc = dst;
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(Uri.parse("content://eg.clinics.apk/update.apk"), "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                installStatus = "فتحت المثبّت بالطريقة التانية";
+                rerender();
+            } catch (Throwable t2) {
+                installStatus = "التثبيت فشل: " + t2.getClass().getSimpleName() + ": " + t2.getMessage();
+                rerender();
+                Toast.makeText(this, "مقدرتش أفتح المثبّت: " + t2.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
+            }
         } catch (Throwable t) {
-            Toast.makeText(this, "مقدرتش أفتح المثبّت", Toast.LENGTH_LONG).show();
+            installStatus = "خطأ غير متوقع: " + t.getClass().getSimpleName();
+            rerender();
         }
     }
 
