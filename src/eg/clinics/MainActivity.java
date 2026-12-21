@@ -515,6 +515,8 @@ public class MainActivity extends Activity {
             TextView t = tv(name, 16, INK, true);
             cardClick(card, hn);
             ((LinearLayout) card).addView(t, lp(-1, -2));
+            String altL = h.optString("alt", "");
+            if (altL.length() > 0) ((LinearLayout) card).addView(tv(altL, 11, TEXT3, false), lp(-1, -2));
             String meta = (cs == null ? 0 : cs.length()) + " عيادة";
             TextView m = tv(meta, 12, TEXT2, false);
             ((LinearLayout) card).addView(m, lp(-1, -2));
@@ -707,6 +709,12 @@ public class MainActivity extends Activity {
 
         View head = card();
         ((LinearLayout) head).addView(tv(name, 18, TEAL, true));
+        String alt = h.optString("alt", "");
+        if (alt.length() > 0) {
+            TextView av = tv(alt, 11, TEXT3, false);
+            av.setPadding(0, dp(2), 0, 0);
+            ((LinearLayout) head).addView(av, lp(-1, -2));
+        }
         String note = h.optString("note", "");
         if (note.length() > 0) ((LinearLayout) head).addView(tv(note, 12, TEXT2, false));
         if (h.optBoolean("inc", false)) ((LinearLayout) head).addView(tv("بيانات الأيام ناقصة - محتاجة صورة أوضح للجدول", 12, 0xFFB45309, true));
@@ -1331,6 +1339,7 @@ public class MainActivity extends Activity {
     }
 
     static final String[][] CHANGELOG = {
+        {"2.0.3", "«عيادات مدينة المستقبل» بدل «العيادة الخارجية المجمعة مستوى (أ)»، وأسماء الأطباء اتضافت لكل يوم (بتظهر في بوب أب اليوم بس)، وتصحيح أيام عظام وجلدية وجراحة من الصورة."},
         {"2.0.2", "مستشفى دمنهور العسكري (21 عيادة، جدول من ٢٠٢٦/١٠/٢٥) — الكومنتات بتظهر في بوب أب اليوم بس."},
         {"2.0.1", "مستشفى كفر الشيخ العسكري (19 عيادة بجدول سبتمبر ٢٠٢٦)، وكل يوم بقى معاه اسم الطبيب والوقت، والضغط على أي يوم بيفتح تفاصيله، والبحث بقى بيشمل أسماء الأطباء."},
         {"2.0.0", "قسم الأرقام بقى «أرقام التواصل والحجز» — أغلب أرقام دليل وزارة الدفاع سنترالات تواصل مش خطوط حجز مباشرة."},
